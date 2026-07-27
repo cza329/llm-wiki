@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>基于 Casbin 的企业知识库权限设计</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@100;200;300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --primary: #553F83;
+    --secondary: #111111;
+    --success: #16A34A;
+    --warning: #D97706;
+    --danger: #DC2626;
+    --surface: #553F83;
+    --text: #ffffff;
+    --bg: #FAFAFA;
+    --card-bg: #FFFFFF;
+    --border: #E2E2E2;
+    --muted: #6B7280;
+    --light-purple: #F3EFF8;
+    --very-light-purple: #F9F6FC;
+    --spacing-xs: 4px;
+    --spacing-sm: 8px;
+    --spacing-md: 12px;
+    --spacing-base: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'IBM Plex Serif', serif; font-size: 1rem; line-height: 1.75; color: var(--secondary); background: var(--bg); }
+  nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--primary); color: var(--text); padding: var(--spacing-base) var(--spacing-xl); display: flex; align-items: center; justify-content: space-between; box-shadow: 0 2px 8px rgba(85,63,131,0.25); }
+  nav .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
+  nav .date-badge { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; background: rgba(255,255,255,0.15); padding: 4px 12px; border-radius: 999px; letter-spacing: 0.05em; }
+  .layout { display: flex; margin-top: 60px; }
+  aside { position: fixed; top: 60px; left: 0; bottom: 0; width: 280px; background: var(--card-bg); border-right: 1px solid var(--border); padding: var(--spacing-lg) 0; overflow-y: auto; scrollbar-width: thin; }
+  aside a { display: block; padding: 10px 24px; color: var(--muted); text-decoration: none; font-size: 0.875rem; border-left: 3px solid transparent; transition: all 0.2s; }
+  aside a:hover, aside a.active { color: var(--primary); background: var(--very-light-purple); border-left-color: var(--primary); }
+  aside .toc-title { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); padding: 0 24px 12px; }
+  main { margin-left: 280px; flex: 1; max-width: 920px; padding: var(--spacing-xl) var(--spacing-xl) 80px; }
+  .section { margin-bottom: 64px; scroll-margin-top: 80px; }
+  .section-number { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--primary); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; }
+  h1 { font-size: 2rem; font-weight: 800; color: var(--primary); margin-bottom: 8px; line-height: 1.2; }
+  h2 { font-size: 1.5rem; font-weight: 700; color: var(--secondary); margin: 40px 0 16px; padding-bottom: 8px; border-bottom: 2px solid var(--light-purple); }
+  h3 { font-size: 1.125rem; font-weight: 600; color: var(--primary); margin: 28px 0 12px; }
+  h4 { font-size: 1rem; font-weight: 600; color: var(--secondary); margin: 20px 0 8px; }
+  p { margin-bottom: 16px; }
+  .hero { background: linear-gradient(135deg, var(--primary) 0%, #7B5EA7 100%); color: var(--text); border-radius: var(--radius-md); padding: 48px 40px; margin-bottom: 48px; }
+  .hero h1 { color: var(--text); margin-bottom: 16px; font-size: 2.25rem; }
+  .hero p { opacity: 0.9; font-size: 1.05rem; margin-bottom: 8px; }
+  .hero .subtitle { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; opacity: 0.7; margin-top: 16px; }
+  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--spacing-lg); margin-bottom: var(--spacing-lg); }
+  .card-accent { border-left: 4px solid var(--primary); }
+  .card-success { border-left: 4px solid var(--success); }
+  .card-warning { border-left: 4px solid var(--warning); }
+  .card-danger  { border-left: 4px solid var(--danger); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 0.9rem; }
+  thead th { background: var(--primary); color: var(--text); padding: 12px 16px; text-align: left; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.02em; }
+  thead th:first-child { border-radius: var(--radius-sm) 0 0 0; }
+  thead th:last-child  { border-radius: 0 var(--radius-sm) 0 0; }
+  tbody td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  tbody tr:hover { background: var(--very-light-purple); }
+  tbody tr:last-child td:first-child { border-radius: 0 0 0 var(--radius-sm); }
+  tbody tr:last-child td:last-child  { border-radius: 0 0 var(--radius-sm) 0; }
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 20px 0; }
+  .flow-step { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 20px; position: relative; display: flex; align-items: center; gap: 14px; }
+  .flow-step .step-num { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; background: var(--primary); color: var(--text); width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .flow-arrow { text-align: center; color: var(--primary); font-size: 1.2rem; padding: 4px 0; }
+  .badge { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 3px 10px; border-radius: 999px; font-weight: 500; letter-spacing: 0.03em; }
+  .badge-primary  { background: var(--light-purple); color: var(--primary); }
+  .badge-success  { background: #DCFCE7; color: var(--success); }
+  .badge-warning  { background: #FEF3C7; color: var(--warning); }
+  .badge-danger   { background: #FEE2E2; color: var(--danger); }
+  .badge-neutral  { background: #F3F4F6; color: var(--muted); }
+  .dim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 20px 0; }
+  .dim-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 20px; text-align: center; }
+  .dim-card .dim-icon { font-size: 2rem; margin-bottom: 8px; }
+  .dim-card .dim-name { font-weight: 700; font-size: 1.1rem; color: var(--primary); margin-bottom: 4px; }
+  .dim-card .dim-sub { font-size: 0.8rem; color: var(--muted); }
+  .level-bar { display: flex; align-items: center; gap: 0; margin: 16px 0; }
+  .level-item { flex: 1; text-align: center; padding: 14px 8px; color: var(--text); font-weight: 600; font-size: 0.85rem; }
+  .level-item:nth-child(1) { background: #3B1F6E; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .level-item:nth-child(2) { background: #553F83; }
+  .level-item:nth-child(3) { background: #7B5EA7; }
+  .level-item:nth-child(4) { background: #A78BCC; }
+  .level-item:nth-child(5) { background: #D4C4E8; color: var(--secondary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .level-item .lv-num { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; display: block; }
+  .level-item .lv-label { font-size: 0.75rem; opacity: 0.85; }
+  .scenario { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; margin: 20px 0; }
+  .scenario-header { background: var(--light-purple); padding: 14px 20px; font-weight: 700; color: var(--primary); font-size: 0.95rem; }
+  .scenario-body { padding: 20px; }
+  .scenario-body .result-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 0.9rem; }
+  .result-yes { color: var(--success); font-weight: 600; }
+  .result-no  { color: var(--danger); font-weight: 600; }
+  .rule-box { background: var(--card-bg); border: 2px solid var(--primary); border-radius: var(--radius-md); padding: 20px 24px; margin: 20px 0; }
+  .rule-box .rule-title { font-weight: 700; color: var(--primary); margin-bottom: 8px; }
+  .invariant-list { list-style: none; padding: 0; }
+  .invariant-list li { padding: 10px 16px; border-left: 3px solid var(--primary); margin-bottom: 8px; background: var(--very-light-purple); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.9rem; }
+  .invariant-list li.iron { border-left-color: var(--danger); background: #FEF2F2; font-weight: 600; }
+  .cmd-table td:first-child { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; white-space: nowrap; color: var(--primary); font-weight: 500; }
+  .phase-timeline { position: relative; margin: 24px 0; padding-left: 32px; }
+  .phase-timeline::before { content: ''; position: absolute; left: 12px; top: 0; bottom: 0; width: 3px; background: var(--light-purple); }
+  .phase-item { position: relative; margin-bottom: 24px; }
+  .phase-item::before { content: ''; position: absolute; left: -24px; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--primary); border: 3px solid var(--card-bg); }
+  .phase-item .phase-label { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--primary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .phase-item .phase-title { font-weight: 700; margin-bottom: 4px; }
+  .phase-item .phase-desc { font-size: 0.88rem; color: var(--muted); }
+  .risk-item { display: flex; gap: 16px; padding: 16px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 12px; }
+  .risk-num { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; color: var(--primary); flex-shrink: 0; width: 40px; text-align: center; }
+  .risk-content .risk-title { font-weight: 700; margin-bottom: 4px; }
+  .risk-content .risk-desc { font-size: 0.88rem; color: var(--muted); }
+  .file-list { list-style: none; padding: 0; }
+  .file-list li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+  .file-list li:last-child { border-bottom: none; }
+  .file-list .file-icon { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; background: var(--light-purple); color: var(--primary); padding: 3px 8px; border-radius: var(--radius-sm); flex-shrink: 0; }
+  .file-list .file-desc { color: var(--muted); margin-left: auto; font-size: 0.82rem; }
+  .dept-tree { padding: 20px 24px; background: var(--very-light-purple); border-radius: var(--radius-md); margin: 16px 0; }
+  .dept-node { padding: 4px 0; padding-left: 0; }
+  .dept-node .dept-name { font-weight: 600; color: var(--primary); }
+  .dept-children { padding-left: 28px; border-left: 2px solid var(--light-purple); margin-left: 8px; }
+  .judge-table td:nth-child(3) { font-weight: 600; }
+  .data-flow { display: flex; flex-direction: column; gap: 0; margin: 16px 0; }
+  .data-flow-step { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card-bg); border: 1px solid var(--border); font-size: 0.88rem; }
+  .data-flow-step:first-child { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+  .data-flow-step:last-child  { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+  .data-flow-arrow { text-align: center; color: var(--primary); font-size: 1rem; line-height: 1; }
+  .callout { display: flex; gap: 14px; padding: 16px 20px; border-radius: var(--radius-md); margin: 16px 0; font-size: 0.9rem; }
+  .callout-icon { font-size: 1.2rem; flex-shrink: 0; }
+  .callout-info    { background: var(--light-purple); border: 1px solid #C4B5D9; }
+  .callout-success { background: #DCFCE7; border: 1px solid #86EFAC; }
+  .callout-warning { background: #FEF3C7; border: 1px solid #FCD34D; }
+  .callout-danger  { background: #FEE2E2; border: 1px solid #FCA5A5; }
+  footer { margin-left: 280px; padding: 32px; text-align: center; color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--border); }
+  @media (max-width: 1024px) { aside { display: none; } main { margin-left: 0; } footer { margin-left: 0; } .dim-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">企业知识库权限体系设计</div>
+  <div class="date-badge">2026-07-02 &middot; 最终版</div>
+</nav>
+
+<div class="layout">
+<aside>
+  <div class="toc-title">目录导航</div>
+  <a href="#s1">一、权限模型核心</a>
+  <a href="#s1-1">1.1 三维度权限控制</a>
+  <a href="#s1-2">1.2 三个维度</a>
+  <a href="#s1-3">1.3 密级定义</a>
+  <a href="#s1-4">1.4 概念定义</a>
+  <a href="#s1-5">1.5 核心规则</a>
+  <a href="#s1-6">1.6 关键不变量</a>
+  <a href="#s1-7">1.7 默认密级规则</a>
+  <a href="#s1-8">1.8 临时提级</a>
+  <a href="#s1-9">1.9 可见性过滤</a>
+  <a href="#s1-10">1.10 密级保护范围</a>
+  <a href="#s2">二、部门与共享域</a>
+  <a href="#s2-1">2.1 部门层级</a>
+  <a href="#s2-2">2.2 共享域</a>
+  <a href="#s2-3">2.3 部门隔离场景</a>
+  <a href="#s3">三、Casbin 配置</a>
+  <a href="#s3-1">3.1 模型定义</a>
+  <a href="#s3-2">3.2 策略定义</a>
+  <a href="#s4">四、数据模型</a>
+  <a href="#s4-1">4.1 数据库表结构</a>
+  <a href="#s4-2">4.2 文件元数据</a>
+  <a href="#s4-3">4.3 真相源约定</a>
+  <a href="#s4-4">4.4 向量索引</a>
+  <a href="#s4-5">4.5 密级变更流程</a>
+  <a href="#s4-6">4.6 共享域变更流程</a>
+  <a href="#s4-7">4.7 页面可见规则</a>
+  <a href="#s5">五、权限判定流程</a>
+  <a href="#s5-1">5.1 判定顺序</a>
+  <a href="#s5-2">5.2 判定表</a>
+  <a href="#s6">六、真实场景示例</a>
+  <a href="#s6-1">6.1 新员工入职</a>
+  <a href="#s6-2">6.2 临时提级</a>
+  <a href="#s6-3">6.3 机密财务报表</a>
+  <a href="#s6-4">6.4 高管如何看财务报表</a>
+  <a href="#s6-5">6.5 跨部门提级被拒</a>
+  <a href="#s7">七、上传链路</a>
+  <a href="#s8">八、对话链路</a>
+  <a href="#s9">九、搜索流程</a>
+  <a href="#s9-1">9.1 完整流程</a>
+  <a href="#s9-2">9.2 性能</a>
+  <a href="#s10">十、命令全集</a>
+  <a href="#s10-1">10.1 设计原则</a>
+  <a href="#s10-2">10.2 全员可用命令</a>
+  <a href="#s10-3">10.3 管理员专用命令</a>
+  <a href="#s10-4">10.4 全量操作命令</a>
+  <a href="#s10-5">10.5 文件名匹配</a>
+  <a href="#s10-6">10.6 提权安全设计</a>
+  <a href="#s11">十一、迁移与初始化</a>
+  <a href="#s11-1">11.1 启动时自动迁移</a>
+  <a href="#s11-2">11.2 现有文档迁移</a>
+  <a href="#s11-3">11.3 密级扩展</a>
+  <a href="#s11-4">11.4 数据一致性校验</a>
+  <a href="#s11-5">11.5 回滚</a>
+  <a href="#s12">十二、用户生命周期</a>
+  <a href="#s13">十三、实现改动文件清单</a>
+  <a href="#s13-1">13.1 新增文件</a>
+  <a href="#s13-2">13.2 修改文件</a>
+  <a href="#s13-3">13.3 实现顺序</a>
+  <a href="#s14">十四、扩展性</a>
+  <a href="#s14-1">14.1 项目维度</a>
+  <a href="#s14-2">14.2 时间维度</a>
+  <a href="#s15">十五、风险点</a>
+  <a href="#s16">十六、参考资料</a>
+</aside>
+
+<main>
+
+<!-- HERO -->
+<div class="hero">
+  <h1>基于 Casbin 的企业知识库权限设计</h1>
+  <p>密级 &times; 部门 &times; 共享域 &mdash;&mdash; 三维度交叉判定，确保企业知识资产安全可控</p>
+  <p>核心变更：删除角色维度（角色与密级耦合，无独立语义），密级直接存于用户表，三维度判定（密级+部门+共享域）。</p>
+  <div class="subtitle">文档版本：最终版 &middot; 日期：2026-07-02</div>
+</div>
+
+<!-- ===== SECTION 1 ===== -->
+<div class="section" id="s1">
+  <div class="section-number">第一章</div>
+  <h2>权限模型核心</h2>
+
+  <h3 id="s1-1">1.1 核心思想：三维度权限控制</h3>
+  <p>用户要访问文件，需要<strong>同时满足</strong>以下三个维度的全部要求，任一维度不通过即拒绝访问。此外还有两条特殊规则：文件作者能看自己的所有文件（创建者绕过规则）；管理员跳过所有密级/部门检查。</p>
+
+  <div class="dim-grid">
+    <div class="dim-card">
+      <div class="dim-icon">&#128274;</div>
+      <div class="dim-name">维度一：密级</div>
+      <div class="dim-sub">基于信息敏感度的分级（LBAC）<br>1级（最高密）至 5级（公开）</div>
+    </div>
+    <div class="dim-card">
+      <div class="dim-icon">&#127970;</div>
+      <div class="dim-name">维度二：部门</div>
+      <div class="dim-sub">基于组织架构的域控制（Domain）<br>研发部 / 市场部 / 财务部</div>
+    </div>
+    <div class="dim-card">
+      <div class="dim-icon">&#128196;</div>
+      <div class="dim-name">维度三：共享域</div>
+      <div class="dim-sub">文件的可见范围 &mdash;&mdash; 全公司 / 仅本部门 / 多部门</div>
+    </div>
+  </div>
+
+  <div class="callout callout-info">
+    <div class="callout-icon">&#9432;</div>
+    <div><strong>特殊规则</strong><br><strong>创建者绕过</strong>：文件的创建者始终能查看自己上传的所有文件，不受密级、部门、共享域的限制。<br><strong>管理员特权</strong>：管理员跳过所有密级/部门检查，管理员标志独立于密级数字。</div>
+  </div>
+
+  <h3 id="s1-2">1.2 三个维度</h3>
+  <table>
+    <thead><tr><th>维度</th><th>含义</th><th>举例</th><th>判定方式</th></tr></thead>
+    <tbody>
+      <tr><td><strong>密级</strong></td><td>信息敏感度</td><td>1至5级（1为最高密级）</td><td>文件的密级数字必须大于或等于用户的密级数字</td></tr>
+      <tr><td><strong>部门</strong></td><td>组织架构归属</td><td>研发部 / 市场部 / 财务部</td><td>通过 Casbin 部门继承函数判定，子部门自动继承父部门的可见范围</td></tr>
+      <tr><td><strong>共享域</strong></td><td>文件可见范围</td><td>全公司 / 仅本部门 / 多部门</td><td>共享域列表匹配（用户部门在 scope 列表中即可）</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s1-3">1.3 密级定义（5级）</h3>
+  <p>密级采用数字编码，<strong>数字越小 = 密级越高 = 能看越多文件</strong>。数字方向为：小 = 高密。</p>
+
+  <div class="level-bar">
+    <div class="level-item"><span class="lv-num">1</span><span class="lv-label">最高密</span></div>
+    <div class="level-item"><span class="lv-num">2</span><span class="lv-label">机密</span></div>
+    <div class="level-item"><span class="lv-num">3</span><span class="lv-label">内部</span></div>
+    <div class="level-item"><span class="lv-num">4</span><span class="lv-label">受限</span></div>
+    <div class="level-item"><span class="lv-num">5</span><span class="lv-label">公开</span></div>
+  </div>
+
+  <table>
+    <thead><tr><th>级别</th><th>名称</th><th>能看什么</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-primary">1</span></td><td>最高密</td><td>能看所有文件（1、2、3、4、5级文件均可查看）</td></tr>
+      <tr><td><span class="badge badge-primary">2</span></td><td>机密</td><td>能看2、3、4、5级文件</td></tr>
+      <tr><td><span class="badge badge-primary">3</span></td><td>内部</td><td>能看3、4、5级文件</td></tr>
+      <tr><td><span class="badge badge-primary">4</span></td><td>受限</td><td>能看4、5级文件</td></tr>
+      <tr><td><span class="badge badge-primary">5</span></td><td>公开</td><td>只能看5级文件</td></tr>
+    </tbody>
+  </table>
+
+  <div class="rule-box">
+    <div class="rule-title">密级判定规则</div>
+    <p>文件的密级数字 &ge; 用户的密级数字 &rarr; 能看</p>
+    <p>文件的密级数字 &lt; 用户的密级数字 &rarr; 不能看</p>
+  </div>
+
+  <h3 id="s1-4">1.4 概念定义</h3>
+  <table>
+    <thead><tr><th>概念</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><strong>密级数字（level）</strong></td><td>1=最高，5=最低，直接存于用户表和文件表</td></tr>
+      <tr><td><strong>部门（dept）</strong></td><td>部门编码，支持父子层级关系（如"研发部-前端"的父部门是"研发部"）</td></tr>
+      <tr><td><strong>共享域（scope）</strong></td><td>文件的可见范围："全公司"=全公司可见，"本部门"=仅本部门可见，或逗号分隔的部门编码列表（如"财务部,审计部"表示财务部+审计部可见）</td></tr>
+      <tr><td><strong>昵称（nick）</strong></td><td>用户昵称，用于替代难打的微信标识</td></tr>
+      <tr><td><strong>管理员（admin）</strong></td><td>拥有管理员标志的用户，跳过所有密级/部门检查</td></tr>
+      <tr><td><strong>临时提级到期时间（level_expires_at）</strong></td><td>临时提级到期时间，为空表示永久；到期时通过懒检查回退到永久密级</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s1-5">1.5 核心规则</h3>
+
+  <h4>读取权限判定规则</h4>
+  <div class="card card-accent">
+    <p><strong>第一步：创建者绕过</strong> &mdash;&mdash; 如果文件的创建者就是当前用户，直接允许访问。</p>
+    <p><strong>第二步：管理员全权</strong> &mdash;&mdash; 如果当前用户是管理员，直接允许访问。</p>
+    <p><strong>第三步：密级判定</strong> &mdash;&mdash; 如果文件的密级数字小于用户的密级数字，拒绝访问（密级不够）。</p>
+    <p><strong>第四步：共享域判定</strong> &mdash;&mdash; 如果文件的共享域为"全公司"，允许访问；如果文件的共享域为"本部门"，则文件的所属部门必须是用户部门的祖先或相同才允许；如果文件的共享域为逗号分隔的部门列表，则用户部门只要匹配列表中任意一个部门（该部门是用户部门的祖先或相同）即允许。</p>
+  </div>
+
+  <h4>密级变更权限判定规则</h4>
+  <div class="card card-accent">
+    <p><strong>第一步：管理员全权</strong> &mdash;&mdash; 管理员可以修改任意文件的密级，无任何约束。</p>
+    <p><strong>第二步：可见性前置检查</strong> &mdash;&mdash; 用户必须当前能看见该文件，才能修改其密级。</p>
+    <p><strong>第三步：新密级约束</strong> &mdash;&mdash; 新密级数字必须大于或等于用户自身的密级数字（不能把文件提到自己看不见的密级范围）。</p>
+  </div>
+
+  <h4>提级/降级权限判定规则</h4>
+  <div class="card card-accent">
+    <p><strong>第一步：管理员全权</strong> &mdash;&mdash; 管理员可修改任意用户的密级，无任何约束。</p>
+    <p><strong>第二步：新密级约束</strong> &mdash;&mdash; 新密级数字必须大于或等于操作者自身的密级数字（数字方向：大=低密，只能往更低密方向授权，不能提到比自己更高密）。</p>
+    <p><strong>第三步：同部门分支约束</strong> &mdash;&mdash; 目标用户必须与操作者在同一部门分支（同一部门、或祖先/后代部门），否则拒绝。</p>
+  </div>
+
+  <h3 id="s1-6">1.6 关键不变量</h3>
+  <ul class="invariant-list">
+    <li>密级数字永远 &ge; 1，不存在0级或负数级</li>
+    <li>数字方向固定：小 = 高密，这是整个系统的方向约定，不可反转</li>
+    <li>管理员跳过所有密级/部门检查（管理员标志独立于密级）</li>
+    <li>部门层级无环：每个部门的父部门链最终可追溯到一个根部门，不允许循环引用</li>
+    <li class="iron">铁律：所有可见性过滤由代码强制执行，大语言模型永远只看到过滤后的集合，即使被注入恶意指令也无法访问未授权文件</li>
+  </ul>
+
+  <h3 id="s1-7">1.7 默认密级规则</h3>
+  <p>上传文件时，文件的默认密级 = 创建者的当前密级数字。这意味着文件默认向上透明（上级都能看）、向下需主动降密（下级默认看不到）。</p>
+  <div class="card card-warning">
+    <p><strong>举例</strong>：密级=3的用户上传文件 &rarr; 文件密级=3 &rarr; 密级1/2/3的用户都能看，密级4/5的用户不能看。</p>
+    <p>用户可以主动降密（如将密级改为5），让全员可见；但不可提密到自己密级之上（如将密级改为1），因为那会超出自己的可见范围。</p>
+  </div>
+  <p>默认共享域 = 创建者的"默认共享域"设置（本部门或全公司），默认所属部门 = 创建者的部门。</p>
+
+  <h3 id="s1-8">1.8 临时提级</h3>
+  <p>用户密级可被上级临时提升，默认24小时到期：</p>
+  <div class="card card-accent">
+    <p><strong>临时提级命令</strong>：指定目标用户昵称、新密级、可选永久标志。不指定永久标志时，默认24小时后自动回退。</p>
+    <p><strong>永久提级命令</strong>：在临时提级命令末尾加上永久标志，密级将永久变更，不再回退。</p>
+  </div>
+
+  <h4>回退机制</h4>
+  <p>懒检查。每次请求时检查临时提级到期时间，到期则回退到永久密级。不需要后台定时任务。</p>
+
+  <h4>提级约束</h4>
+  <div class="card card-warning">
+    <p>新密级数字必须大于或等于操作者自身的密级数字（数字方向：大=低密，只能往更低密方向授权，不能提到比自己更高密）。</p>
+    <p>目标用户必须与操作者在同一部门分支（同一部门、或祖先/后代部门），否则拒绝。</p>
+    <p>管理员无上述约束。</p>
+  </div>
+
+  <h3 id="s1-9">1.9 可见性过滤</h3>
+  <p>所有数据出口统一通过 Casbin 批量判定进行过滤，确保不会泄露未授权内容。</p>
+
+  <h4>过滤函数</h4>
+  <div class="card card-accent">
+    <p><strong>可见文件过滤</strong>：先懒检查临时提级到期，再接收用户对象和全部文件列表，对每个文件逐一进行权限判定，返回该用户能看见的文件子集。</p>
+    <p><strong>可见页面过滤</strong>：在可见文件的基础上，进一步聚合到维基页面级别。维基页面由多个源文件合并而成，只有当页面的所有组成源文件都对该用户可见时，该维基页面才可见（与逻辑）。</p>
+  </div>
+
+  <h4>调用点清单（防漏）</h4>
+  <table>
+    <thead><tr><th>调用位置</th><th>过滤方式</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>混合检索</td><td>限定在可见页面范围内</td><td>关键词 + 向量检索范围限定在用户可见的维基页面</td></tr>
+      <tr><td>简单对话</td><td>组装上下文前过滤</td><td>在组装大语言模型上下文之前，先过滤掉不可见的文件</td></tr>
+      <tr><td>文件列表命令</td><td>批量判定</td><td>数据库查询走 Casbin 批量判定</td></tr>
+      <tr><td>质量检查命令</td><td>不过滤（仅管理员）</td><td>管理员查看全量数据</td></tr>
+      <tr><td>图谱构建 / 链接丰富</td><td>不过滤（仅管理员）</td><td>管理员操作全量数据</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout-danger">
+    <div class="callout-icon">&#128683;</div>
+    <div><strong>禁止行为</strong>：直接读取原始文件、直接查询向量数据库不带过滤、直接遍历源文件目录 &mdash;&mdash; 所有数据访问必须经过封装函数，由 Casbin 统一过滤。</div>
+  </div>
+
+  <h3 id="s1-10">1.10 密级保护范围</h3>
+  <table>
+    <thead><tr><th>保护对象</th><th>是否过滤</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>原始文件</td><td><span class="badge badge-success">过滤</span></td><td>原始文档内容受密级保护</td></tr>
+      <tr><td>维基页面</td><td><span class="badge badge-success">过滤</span></td><td>维基渲染结果受密级保护</td></tr>
+      <tr><td>向量嵌入</td><td><span class="badge badge-success">过滤</span></td><td>检索结果受密级保护</td></tr>
+      <tr><td>知识图谱</td><td><span class="badge badge-neutral">不过滤</span></td><td>内部技术模块，普通用户无法直接访问</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===== SECTION 2 ===== -->
+<div class="section" id="s2">
+  <div class="section-number">第二章</div>
+  <h2>部门与共享域</h2>
+
+  <h3 id="s2-1">2.1 部门层级</h3>
+  <p>系统支持层级继承。子部门能看父部门的文件，但父部门看不到子部门专属的文件。</p>
+
+  <div class="dept-tree">
+    <div class="dept-node">
+      <span class="dept-name">全公司</span>
+      <div class="dept-children">
+        <div class="dept-node"><span class="dept-name">研发部</span>
+          <div class="dept-children">
+            <div class="dept-node"><span class="dept-name">前端组</span> <span style="color:var(--muted);font-size:0.82rem;">（父部门：研发部）</span></div>
+            <div class="dept-node"><span class="dept-name">后端组</span> <span style="color:var(--muted);font-size:0.82rem;">（父部门：研发部）</span></div>
+          </div>
+        </div>
+        <div class="dept-node"><span class="dept-name">市场部</span></div>
+        <div class="dept-node"><span class="dept-name">财务部</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h4>权限继承规则（自下而上）</h4>
+  <table>
+    <thead><tr><th>部门</th><th>能看到哪些部门的文件</th></tr></thead>
+    <tbody>
+      <tr><td>前端组</td><td>前端组 + 研发部（父部门）的文件</td></tr>
+      <tr><td>后端组</td><td>后端组 + 研发部（父部门）的文件</td></tr>
+      <tr><td>研发部</td><td>研发部的文件（不包括子组专属文件）</td></tr>
+    </tbody>
+  </table>
+
+  <h4>同部门分支判定（用于提级约束）</h4>
+  <table>
+    <thead><tr><th>关系</th><th>能否提级</th><th>举例</th></tr></thead>
+    <tbody>
+      <tr><td>同一部门</td><td><span class="badge badge-success">可以</span></td><td>研发部 &harr; 研发部</td></tr>
+      <tr><td>祖先/后代</td><td><span class="badge badge-success">可以</span></td><td>研发部 &harr; 前端组</td></tr>
+      <tr><td>兄弟部门</td><td><span class="badge badge-danger">不可以</span></td><td>前端组 &harr; 后端组（需走研发部来提）</td></tr>
+      <tr><td>不同分支</td><td><span class="badge badge-danger">不可以</span></td><td>研发部 &harr; 市场部</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s2-2">2.2 共享域</h3>
+  <table>
+    <thead><tr><th>共享域</th><th>含义</th><th>举例</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-success">全公司</span></td><td>全公司可见</td><td>首席执行官发的战略文档</td></tr>
+      <tr><td><span class="badge badge-warning">本部门</span></td><td>仅本部门可见（含子组）</td><td>技术方案（仅研发部可见）</td></tr>
+      <tr><td><span class="badge badge-primary">研发部</span></td><td>仅指定部门可见</td><td>部门通知</td></tr>
+      <tr><td><span class="badge badge-primary">研发部-前端</span></td><td>仅指定子组可见</td><td>前端组件文档</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s2-3">2.3 部门隔离场景示例</h3>
+  <div class="scenario">
+    <div class="scenario-header">场景：研发部 vs 市场部</div>
+    <div class="scenario-body">
+      <p>研发部小明上传技术方案：</p>
+      <table><tbody>
+        <tr><td>密级</td><td>3</td></tr>
+        <tr><td>部门</td><td>研发部</td></tr>
+        <tr><td>共享域</td><td>本部门（仅本部门可见）</td></tr>
+      </tbody></table>
+      <p style="margin-top:12px;font-weight:600;">结果：</p>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 研发部同事能看到（密级 &ge; 3 + 同部门）</div>
+      <div class="result-row"><span class="result-no">&#10007;</span> 市场部看不到（部门不同，即使密级够也不行）</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SECTION 3 ===== -->
+<div class="section" id="s3">
+  <div class="section-number">第三章</div>
+  <h2>Casbin 配置</h2>
+
+  <h3 id="s3-1">3.1 模型定义</h3>
+  <p>Casbin 模型定义了权限判定的核心逻辑。由于删除了角色维度，模型中只保留部门继承关系，不再有角色继承。</p>
+
+  <div class="card card-accent">
+    <h4>请求定义</h4>
+    <p>每次权限判定请求包含三个要素：主体（用户）、客体（文件）、动作（读取等）。</p>
+    <h4>策略定义</h4>
+    <p>每条策略包含四个要素：主体（部门）、客体（文件类型）、动作（操作类型）、效果（允许/拒绝）。</p>
+    <h4>角色定义</h4>
+    <p>仅定义一套继承关系：部门继承（用户部门到策略部门的映射，支持父子层级）。不再有角色继承。</p>
+    <h4>策略效果</h4>
+    <p>只要有一条匹配的策略效果为"允许"，则整体判定为允许。</p>
+    <h4>匹配器</h4>
+    <table>
+      <thead><tr><th>规则</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td>用户部门匹配</td><td>用户的部门必须匹配策略中定义的部门（支持层级继承，子部门自动匹配父部门）</td></tr>
+        <tr><td>创建者绕过</td><td>文件的拥有者就是当前用户时，直接通过</td></tr>
+        <tr><td>密级判定</td><td>文件的密级数字必须大于或等于用户的密级数字</td></tr>
+        <tr><td>全公司可见</td><td>文件的共享域为"全公司"时，所有人可见</td></tr>
+        <tr><td>部门可见</td><td>文件的共享域与用户部门相同时可见</td></tr>
+        <tr><td>角色所属部门可见</td><td>文件的共享域与用户角色所属部门相同时可见</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="s3-2">3.2 策略定义</h3>
+  <div class="card card-accent">
+    <h4>部门继承关系</h4>
+    <p>研发部、市场部、财务部为顶级部门。研发部-前端和研发部-后端的父部门为研发部，继承研发部的可见范围。</p>
+    <h4>用户与部门绑定</h4>
+    <p>每个用户绑定一个部门。例如：爱丽丝绑定研发部，鲍勃绑定市场部，查理绑定研发部-前端。</p>
+  </div>
+</div>
+
+<!-- ===== SECTION 4 ===== -->
+<div class="section" id="s4">
+  <div class="section-number">第四章</div>
+  <h2>数据模型</h2>
+
+  <h3 id="s4-1">4.1 数据库表结构</h3>
+  <p>权限数据存储在 SQLite 数据库中，包含以下四张核心表和一张配置表：</p>
+
+  <h4>部门表</h4>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">部门编码</td><td>主键，如"研发部"、"市场部"、"财务部"</td></tr>
+      <tr><td style="font-weight:600;">部门名称</td><td>部门的显示名称，不可为空</td></tr>
+      <tr><td style="font-weight:600;">父部门编码</td><td>支持部门层级，为空表示顶级部门。通过外键引用自身，形成树形结构</td></tr>
+      <tr><td style="font-weight:600;">创建时间</td><td>记录创建时间，不可为空</td></tr>
+    </tbody></table>
+  </div>
+
+  <h4>用户表</h4>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">微信标识</td><td>主键，用户的微信唯一标识</td></tr>
+      <tr><td style="font-weight:600;">昵称（nick）</td><td>用户昵称，唯一，用于替代微信标识。可为空（未设置时为空）</td></tr>
+      <tr><td style="font-weight:600;">当前密级（level）</td><td>用户当前的密级数字（可能是临时提级后的值），默认为5</td></tr>
+      <tr><td style="font-weight:600;">永久密级（default_level）</td><td>用户的永久密级数字（临时提级回退的目标值），默认为5</td></tr>
+      <tr><td style="font-weight:600;">临时提级到期时间</td><td>临时提级的到期时间，为空表示永久有效。到期时懒检查回退到永久密级</td></tr>
+      <tr><td style="font-weight:600;">部门（dept）</td><td>用户所属的部门编码，通过外键引用部门表，默认为空字符串</td></tr>
+      <tr><td style="font-weight:600;">是否管理员</td><td>整数标志，0=普通用户，1=管理员，默认为0</td></tr>
+      <tr><td style="font-weight:600;">默认共享域</td><td>用户上传文件时的默认共享范围，默认为"本部门"</td></tr>
+      <tr><td style="font-weight:600;">默认检索数量</td><td>对话检索时返回的默认结果数量，1至50，默认为5</td></tr>
+      <tr><td style="font-weight:600;">默认引用开关</td><td>对话时是否默认引用原文，0=关，1=开，默认为关</td></tr>
+      <tr><td style="font-weight:600;">创建时间</td><td>用户首次出现的时间，不可为空</td></tr>
+      <tr><td style="font-weight:600;">最后活跃时间</td><td>用户最后一次操作的时间，不可为空</td></tr>
+    </tbody></table>
+    <p style="margin-top:12px;color:var(--muted);font-size:0.85rem;">昵称字段建有唯一索引（仅非空值），确保昵称不重复。</p>
+  </div>
+
+  <h4>源文件表</h4>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">页面标识</td><td>主键，维基页面的唯一标识</td></tr>
+      <tr><td style="font-weight:600;">文件路径</td><td>源文件的相对路径，唯一不可重复，不可为空</td></tr>
+      <tr><td style="font-weight:600;">创建者</td><td>文件创建者的微信标识，默认为空字符串。空值表示待管理员接管</td></tr>
+      <tr><td style="font-weight:600;">密级</td><td>文件的密级数字（1至5），不可为空</td></tr>
+      <tr><td style="font-weight:600;">共享域</td><td>文件的可见范围，默认为"本部门"</td></tr>
+      <tr><td style="font-weight:600;">所属部门</td><td>文件归属的部门编码，空字符串表示未分类</td></tr>
+      <tr><td style="font-weight:600;">创建时间</td><td>文件录入时间，不可为空</td></tr>
+      <tr><td style="font-weight:600;">密级设定时间</td><td>最后一次密级变更的时间，不可为空</td></tr>
+    </tbody></table>
+  </div>
+
+  <h4>维基页面与源文件映射表</h4>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">维基页面标识</td><td>与源文件路径组合为主键</td></tr>
+      <tr><td style="font-weight:600;">源文件路径</td><td>与维基页面标识组合为主键</td></tr>
+      <tr><td style="font-weight:600;">创建时间</td><td>映射关系的创建时间，不可为空</td></tr>
+    </tbody></table>
+  </div>
+
+  <h4>配置表</h4>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">键</td><td>主键，配置项的名称</td></tr>
+      <tr><td style="font-weight:600;">值</td><td>配置项的值，不可为空</td></tr>
+    </tbody></table>
+    <p style="margin-top:12px;color:var(--muted);font-size:0.85rem;">初始数据包含提权密码配置，键为"su_password"，值为"xiaolv"。</p>
+  </div>
+
+  <h4>数据库索引</h4>
+  <div class="card"><p>在源文件表的密级、共享域、创建者字段上建立索引；在映射表的维基页面标识和源文件路径字段上建立索引；在用户表的昵称字段上建立唯一索引（仅非空值）。</p></div>
+
+  <h4>初始数据</h4>
+  <div class="card"><p><strong>部门初始数据</strong>：研发部（顶级）、研发部-前端（父：研发部）、研发部-后端（父：研发部）、市场部（顶级）、财务部（顶级）。</p></div>
+
+  <h3 id="s4-2">4.2 文件元数据</h3>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">标题</td><td>文档的显示标题</td></tr>
+      <tr><td style="font-weight:600;">创建者</td><td>文件创建者的微信标识</td></tr>
+      <tr><td style="font-weight:600;">密级</td><td>文件的密级数字</td></tr>
+      <tr><td style="font-weight:600;">共享域</td><td>文件的可见范围</td></tr>
+      <tr><td style="font-weight:600;">所属部门</td><td>文件归属的部门编码</td></tr>
+      <tr><td style="font-weight:600;">密级设定时间</td><td>最后一次密级变更的时间</td></tr>
+    </tbody></table>
+  </div>
+
+  <h3 id="s4-3">4.3 真相源约定</h3>
+  <div class="rule-box">
+    <div class="rule-title">真相源规则</div>
+    <p><strong>数据库是真相源</strong>：所有权限判定、查询操作均以数据库中的数据为准。</p>
+    <p><strong>文件元数据是镜像</strong>：每次执行密级变更或共享域变更命令时，同时更新数据库和文件元数据；系统启动时若两者不一致，以数据库为准并修正文件元数据。</p>
+  </div>
+
+  <h3 id="s4-4">4.4 向量嵌入索引</h3>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">密级</td><td>整数，不可为空，默认值为5</td></tr>
+      <tr><td style="font-weight:600;">共享域</td><td>文本，不可为空，默认值为"本部门"</td></tr>
+      <tr><td style="font-weight:600;">所属部门</td><td>文本，不可为空，默认值为空字符串</td></tr>
+    </tbody></table>
+    <p style="margin-top:12px;"><strong>写入时机</strong>：生成文本块并写入向量数据库时，一并写入当时的密级、共享域和所属部门。</p>
+    <p><strong>同步时机</strong>：执行密级变更或共享域变更命令时，同步更新向量数据库中对应页面的所有文本块。</p>
+    <p><strong>查询配合</strong>：检索时配合 Casbin 过滤，确保返回结果仅包含用户可见的内容。</p>
+  </div>
+
+  <h3 id="s4-5">4.5 密级变更数据流</h3>
+  <div class="data-flow">
+    <div class="data-flow-step">用户发送密级变更命令，指定文件名和新密级</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">权限检查：验证用户是否有权修改该文件的密级</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新数据库：修改源文件表中对应文件的密级字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新文件元数据：重写源文件头部的密级字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新向量数据库：修改对应页面所有文本块的密级字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">回复用户：确认密级变更成功</div>
+  </div>
+
+  <h3 id="s4-6">4.6 共享域变更数据流</h3>
+  <div class="data-flow">
+    <div class="data-flow-step">用户发送共享域变更命令，指定文件名和新共享域</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">权限检查：验证用户是否为文件创建者或管理员</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新数据库：修改源文件表中对应文件的共享域字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新文件元数据：重写源文件头部的共享域字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">更新向量数据库：修改对应页面所有文本块的共享域字段</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">回复用户：确认共享域变更成功</div>
+  </div>
+
+  <h3 id="s4-7">4.7 维基页面可见规则</h3>
+  <div class="rule-box">
+    <div class="rule-title">维基页面可见 = 它的所有组成源文件都可见（与逻辑）</div>
+    <p>维基页面由多个源文件合并而成。只有当页面的<strong>每一个</strong>组成源文件都对用户可见时，该维基页面才对用户可见。只要有任何一个源文件不可见，整个维基页面就不可见。</p>
+  </div>
+  <div class="scenario">
+    <div class="scenario-header">举例说明</div>
+    <div class="scenario-body">
+      <p>维基页面"地理信息系统完整操作手册"由三个源文件合并：</p>
+      <ul style="margin:8px 0 8px 20px;"><li>操作手册源文件</li><li>常见问题源文件</li><li>注意事项源文件</li></ul>
+      <p>用户能看前两个源文件，但不能看第三个源文件。</p>
+      <p style="font-weight:600;margin-top:8px;">结果：整个维基页面不可见（不是全部源文件都可见）</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SECTION 5 ===== -->
+<div class="section" id="s5">
+  <div class="section-number">第五章</div>
+  <h2>权限判定流程</h2>
+
+  <h3 id="s5-1">5.1 判定顺序</h3>
+  <p>当用户要访问文件时，权限判定器（Casbin）按以下两步依次检查：</p>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div><strong>第一步检查</strong>：文件的创建者是否就是当前用户？如果是，直接通过，无需检查后续条件。</div>
+    </div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div><strong>第二步检查</strong>：密级是否够？文件的密级数字是否大于或等于用户的密级数字？如果不够，拒绝访问。密级够的话，继续检查部门。</div>
+    </div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div><strong>部门检查</strong>：文件的共享域是否与用户部门匹配？如果部门不对，拒绝访问。</div>
+    </div>
+  </div>
+
+  <div class="callout callout-info">
+    <div class="callout-icon">&#9432;</div>
+    <div>全部检查通过才允许访问，任一检查不通过即拒绝访问。创建者检查是快捷通道，通过后跳过所有后续检查。管理员跳过所有密级/部门检查。</div>
+  </div>
+
+  <h3 id="s5-2">5.2 判定表</h3>
+  <table class="judge-table">
+    <thead><tr><th>检查项</th><th>规则</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><strong>作者</strong></td><td>文件的拥有者就是当前用户</td><td style="color:var(--success);">通过（作者通吃）</td></tr>
+      <tr><td><strong>密级</strong></td><td>文件的密级数字大于或等于用户的密级数字</td><td style="color:var(--danger);">拒绝（密级不够）</td></tr>
+      <tr><td><strong>共享域</strong></td><td>文件共享域为"全公司"或与用户部门相同</td><td style="color:var(--danger);">拒绝（部门不对）</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ===== SECTION 6 ===== -->
+<div class="section" id="s6">
+  <div class="section-number">第六章</div>
+  <h2>真实场景示例</h2>
+
+  <h3 id="s6-1">6.1 场景一：新员工入职</h3>
+  <div class="scenario">
+    <div class="scenario-header">小明第一天上班</div>
+    <div class="scenario-body">
+      <h4>第一步：首次通过微信连接，自动创建账号</h4>
+      <table><tbody>
+        <tr><td>密级</td><td>5（最低）</td></tr>
+        <tr><td>部门</td><td>空（未分配）</td></tr>
+        <tr><td>昵称</td><td>空（未设昵称）</td></tr>
+      </tbody></table>
+      <h4 style="margin-top:16px;">第二步：管理员操作</h4>
+      <table><tbody>
+        <tr><td>设置昵称</td><td>/nick o9cq... 小明</td></tr>
+        <tr><td>分配部门</td><td>/dept 小明 研发部-前端</td></tr>
+        <tr><td>设置密级</td><td>/level 小明 4 forever</td></tr>
+      </tbody></table>
+      <h4 style="margin-top:16px;">第三步：小明上传第一个文档</h4>
+      <table><tbody>
+        <tr><td>自动继承密级</td><td>4</td></tr>
+        <tr><td>自动继承部门</td><td>研发部-前端</td></tr>
+        <tr><td>自动继承共享域</td><td>本部门</td></tr>
+      </tbody></table>
+      <h4 style="margin-top:16px;">第四步：谁能看到？</h4>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 小明自己（作者）</div>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 前端组同事（同一部门）</div>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 后端组同事（同一父部门）</div>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 研发部领导（父部门）</div>
+      <div class="result-row"><span class="result-no">&#10007;</span> 市场部（不同部门）</div>
+    </div>
+  </div>
+
+  <h3 id="s6-2">6.2 场景二：临时提级</h3>
+  <div class="scenario">
+    <div class="scenario-header">研发部经理让员工小明临时看3级文件</div>
+    <div class="scenario-body">
+      <p>研发部经理（密级=3）让员工小明（密级=5）临时看3级文件：</p>
+      <h4>临时提级（默认24小时）</h4>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 小明密级改为3，24小时后自动回退到5</div>
+      <h4 style="margin-top:12px;">永久提级</h4>
+      <div class="result-row"><span class="result-yes">&#10003;</span> 小明密级永久改为3，不再回退</div>
+    </div>
+  </div>
+
+  <h3 id="s6-3">6.3 场景三：机密财务报表</h3>
+  <div class="scenario">
+    <div class="scenario-header">财务部小张上传财务报表</div>
+    <div class="scenario-body">
+      <h4>文件属性</h4>
+      <table><tbody>
+        <tr><td>作者</td><td>小张</td></tr>
+        <tr><td>部门</td><td>财务部</td></tr>
+        <tr><td>密级</td><td>2</td></tr>
+        <tr><td>共享域</td><td>本部门（仅财务部可见）</td></tr>
+      </tbody></table>
+      <h4 style="margin-top:16px;">完整判定（密级 + 共享域）</h4>
+      <table>
+        <thead><tr><th>谁来看</th><th>用户密级</th><th>用户部门</th><th>判定结果</th></tr></thead>
+        <tbody>
+          <tr><td>小明（研发部）</td><td>5</td><td>研发部</td><td style="color:var(--danger);font-weight:600;">不能看 &rarr; 密级不够（2 &lt; 5）</td></tr>
+          <tr><td>财务部同事（5级）</td><td>5</td><td>财务部</td><td style="color:var(--danger);font-weight:600;">不能看 &rarr; 密级不够（2 &lt; 5），虽然同部门，但密级先卡</td></tr>
+          <tr><td>财务部经理（3级）</td><td>3</td><td>财务部</td><td style="color:var(--danger);font-weight:600;">不能看 &rarr; 密级不够（2 &lt; 3），虽然同部门，但密级先卡</td></tr>
+          <tr><td>财务总监（2级）</td><td>2</td><td>财务部</td><td style="color:var(--success);font-weight:600;">能看 &rarr; 密级够（2 &ge; 2）+ 同部门</td></tr>
+          <tr><td>非财务部高管（1级）</td><td>1</td><td>研发部</td><td style="color:var(--danger);font-weight:600;">不能看 &rarr; 密级够（2 &ge; 1），但共享域=本部门，不在财务部</td></tr>
+          <tr><td>财务部高管（1级）</td><td>1</td><td>财务部</td><td style="color:var(--success);font-weight:600;">能看 &rarr; 密级够（2 &ge; 1）+ 同部门</td></tr>
+          <tr><td>管理员</td><td>&mdash;</td><td>任意</td><td style="color:var(--success);font-weight:600;">能看 &rarr; 管理员跳过所有检查</td></tr>
+        </tbody>
+      </table>
+      <div class="callout callout-danger" style="margin-top:12px;">
+        <span class="callout-icon">&#9888;</span>
+        <div><strong>关键发现</strong>：密级够 &ne; 能看！共享域是第二道门槛。非财务部的高管即使密级最高，也看不到财务部的本部门文件。</div>
+      </div>
+    </div>
+  </div>
+
+  <h3 id="s6-4">6.4 场景四：高管如何看财务报表</h3>
+  <div class="scenario">
+    <div class="scenario-header">如果高管确实需要看财务报表，有三种方式</div>
+    <div class="scenario-body">
+      <div class="card card-accent" style="margin-bottom:12px;">
+        <p><strong>方式一：改文件共享域为全公司</strong> &mdash;&mdash; 将文件共享域改为"全公司"，全公司可见（但密级2仍然限制只有密级 &le; 2的人能看）。</p>
+      </div>
+      <div class="card card-accent" style="margin-bottom:12px;">
+        <p><strong>方式二：改文件共享域为指定部门</strong> &mdash;&mdash; 将文件共享域改为指定部门（如研发部），则该部门密级 &le; 2的人也能看。</p>
+      </div>
+      <div class="card card-accent">
+        <p><strong>方式三：管理员直接看</strong> &mdash;&mdash; 管理员跳过所有检查，无需改文件属性。</p>
+      </div>
+    </div>
+  </div>
+
+  <h3 id="s6-5">6.5 场景五：跨部门提级被拒</h3>
+  <div class="scenario">
+    <div class="scenario-header">研发部经理想给市场部员工提级</div>
+    <div class="scenario-body">
+      <p>研发部经理（密级=3）想给市场部员工提级：</p>
+      <div class="result-row"><span class="result-no">&#10007;</span> 拒绝：市场部员工不在研发部或其子部门</div>
+      <p style="margin-top:12px;">需要市场部自己的经理来提，或管理员操作。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SECTION 7 ===== -->
+<div class="section" id="s7">
+  <div class="section-number">第七章</div>
+  <h2>上传链路</h2>
+  <div class="data-flow">
+    <div class="data-flow-step">微信收到文件</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">下载到源文件目录</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">查询用户表，获取该用户的密级、默认共享域、所属部门</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">生成文件元数据：创建者为用户微信标识、密级为用户当前密级、共享域为默认值、所属部门为用户部门</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">调用维基生成服务，将源文件转换为维基页面</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">生成向量嵌入时，读取文件元数据中的密级、共享域、所属部门，一并写入向量数据库</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">在源文件表中插入一条记录</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">在维基页面与源文件映射表中登记对应关系</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">回复用户：确认文件已录入，显示密级、部门、共享域信息</div>
+  </div>
+</div>
+
+<!-- ===== SECTION 8 ===== -->
+<div class="section" id="s8">
+  <div class="section-number">第八章</div>
+  <h2>对话链路</h2>
+  <div class="data-flow">
+    <div class="data-flow-step">微信收到用户问题</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">解析用户微信标识，查询用户表获取用户对象</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">懒检查临时提级到期时间（到期则回退到永久密级）</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">混合检索阶段（以下七个子步骤）：</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤甲：获取所有源文件的元数据</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤乙：Casbin 批量判定，得到用户可见的文件集合</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤丙：查询维基页面与源文件映射关系</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤丁：聚合到维基页面级别（与逻辑：所有源文件都可见才可见）</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤戊：关键词搜索在可见页面范围内执行</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤己：向量搜索在可见页面范围内执行</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step" style="padding-left:40px;">子步骤庚：关键词与向量结果通过倒数排名融合算法合并</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">候选文本块全部满足"该用户能看见"的条件</div>
+    <div class="data-flow-arrow">&#8595;</div>
+    <div class="data-flow-step">大语言模型生成回复（模型不感知密级和部门，只看到过滤后的集合）</div>
+  </div>
+  <div class="callout callout-danger">
+    <div class="callout-icon">&#128274;</div>
+    <div><strong>关键不变量</strong>：大语言模型永远只看到 Casbin 过滤后的集合。即使模型被注入恶意指令，也无法访问未授权文件。</div>
+  </div>
+</div>
+
+<!-- ===== SECTION 9 ===== -->
+<div class="section" id="s9">
+  <div class="section-number">第九章</div>
+  <h2>搜索流程</h2>
+  <h3 id="s9-1">9.1 完整流程</h3>
+  <div class="flow">
+    <div class="flow-step"><div class="step-num">A</div><div><strong>获取所有源文件元数据</strong></div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">B</div><div><strong>Casbin 批量判定源文件</strong>，得到可见源文件集合</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">C</div><div><strong>查询维基页面与源文件映射</strong></div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">D</div><div><strong>聚合到维基页面级别</strong>（与逻辑）</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">E</div><div><strong>关键词搜索</strong>在可见页面范围内</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">F</div><div><strong>向量搜索</strong>在可见页面范围内</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">G</div><div><strong>合并结果</strong>，倒数排名融合算法</div></div>
+  </div>
+  <h3 id="s9-2">9.2 性能</h3>
+  <div class="card">
+    <table><tbody>
+      <tr><td style="width:200px;font-weight:600;">Casbin 批量判定</td><td>1000个源文件 &lt; 10毫秒</td></tr>
+      <tr><td style="font-weight:600;">总延时增加</td><td>&lt; 20毫秒，相比大语言模型调用（500至2000毫秒）可忽略</td></tr>
+    </tbody></table>
+  </div>
+</div>
+
+<!-- ===== SECTION 10 ===== -->
+<div class="section" id="s10">
+  <div class="section-number">第十章</div>
+  <h2>命令全集</h2>
+
+  <h3 id="s10-1">10.1 设计原则</h3>
+  <div class="card card-accent">
+    <p><strong>无下划线</strong>：所有命令名用单词或空格分隔，禁止下划线（手机输入困难）。</p>
+    <p><strong>无提权前缀</strong>：管理员是独立标志，路由层基于管理员标志鉴权。</p>
+    <p><strong>昵称替代微信标识</strong>：管理员操作时用昵称，不用微信标识。</p>
+    <p><strong>帮助命令动态过滤</strong>：根据管理员标志显示不同命令集。</p>
+  </div>
+
+  <h3 id="s10-2">10.2 全员可用命令</h3>
+  <table class="cmd-table">
+    <thead><tr><th>命令</th><th>行为说明</th></tr></thead>
+    <tbody>
+      <tr><td>/help</td><td>显示当前用户可见命令</td></tr>
+      <tr><td>/ls</td><td>列出自己有读取权限的文件</td></tr>
+      <tr><td>/whoami</td><td>显示自己的昵称、密级、部门、是否管理员</td></tr>
+      <tr><td>/nick 名称</td><td>给自己设昵称（唯一，不可重复）</td></tr>
+      <tr><td>/classify [文件名] 密级</td><td>修改文件密级。不指定文件名则修改最近上传的文件。权限要求：需通过密级变更权限判定</td></tr>
+      <tr><td>/scope 文件名</td><td>查看文件的共享范围</td></tr>
+      <tr><td>/scope share 文件名 共享域</td><td>修改文件的共享范围。权限要求：文件创建者或管理员</td></tr>
+      <tr><td>/default classify 密级</td><td>修改默认上传密级。约束：密级数字必须大于或等于自己的密级数字</td></tr>
+      <tr><td>/default scope 共享域</td><td>修改默认上传范围（"本部门"或"全公司"）</td></tr>
+      <tr><td>/default top 数量</td><td>修改默认检索返回数量（1至50）</td></tr>
+      <tr><td>/default quote 开/关</td><td>修改默认引用开关</td></tr>
+      <tr><td>/top 数量</td><td>临时设置本次会话的检索返回数量（覆盖默认值）</td></tr>
+      <tr><td>/quote</td><td>临时切换本次会话的引用模式（覆盖默认值）</td></tr>
+      <tr><td>/level 昵称 密级 [forever]</td><td>修改用户密级。管理员无约束；非管理员约束：新密级数字 &ge; 自己密级数字 + 目标用户须与自己同部门或同部门分支</td></tr>
+      <tr><td>/su 密码</td><td>提权为管理员。失败时静默；已为管理员则无操作</td></tr>
+    </tbody>
+  </table>
+
+  <h4>/level 约束详解</h4>
+  <div class="card card-accent">
+    <p><strong>管理员</strong>：无约束，可修改任意用户、任意密级。</p>
+    <p><strong>非管理员</strong>：</p>
+    <ul style="margin:4px 0 0 20px;">
+      <li>新密级数字 &ge; 自己密级数字（只能往更低密方向授权，不能提到比自己更高密）</li>
+      <li>目标用户须与自己同部门或同部门分支（同一部门、祖先部门、或后代部门）</li>
+    </ul>
+  </div>
+
+  <h4 style="margin-top:16px;">同部门分支判定举例</h4>
+  <table>
+    <thead><tr><th>场景</th><th>举例</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>同一部门</td><td>研发部经理 &harr; 研发部员工</td><td style="color:var(--success);font-weight:600;">允许</td></tr>
+      <tr><td>祖先/后代部门</td><td>研发部经理 &harr; 研发部-前端员工</td><td style="color:var(--success);font-weight:600;">允许</td></tr>
+      <tr><td>不同部门分支</td><td>研发部经理 &harr; 市场部员工</td><td style="color:var(--danger);font-weight:600;">拒绝</td></tr>
+    </tbody>
+  </table>
+
+  <h4 style="margin-top:16px;">/level 约束判定举例</h4>
+  <div class="card">
+    <p><strong>举例一</strong>：研发部经理（密级=3）执行 /level 小明 3</p>
+    <ul style="margin:4px 0 8px 20px;">
+      <li>3 &ge; 3？<span style="color:var(--success);font-weight:600;">密级约束通过</span></li>
+      <li>小明在研发部-前端，经理在研发部？<span style="color:var(--success);font-weight:600;">同部门分支</span></li>
+      <li>&rarr; 允许</li>
+    </ul>
+    <p><strong>举例二</strong>：研发部经理（密级=3）执行 /level 小明 2</p>
+    <ul style="margin:4px 0 8px 20px;">
+      <li>2 &ge; 3？<span style="color:var(--danger);font-weight:600;">不能提到比自己更高密</span></li>
+      <li>&rarr; 拒绝</li>
+    </ul>
+    <p><strong>举例三</strong>：研发部经理（密级=3）执行 /level 市场小王 3</p>
+    <ul style="margin:4px 0 8px 20px;">
+      <li>3 &ge; 3？<span style="color:var(--success);font-weight:600;">密级约束通过</span></li>
+      <li>小王在市场部，经理在研发部？<span style="color:var(--danger);font-weight:600;">不同部门分支</span></li>
+      <li>&rarr; 拒绝</li>
+    </ul>
+  </div>
+
+  <div class="callout callout-info" style="margin-top:12px;">
+    <span class="callout-icon">&#9432;</span>
+    <div>/top 和 /quote 保留单次命令行为，同时新增 /default top、/default quote 持久化偏好。临时值优先于默认值。</div>
+  </div>
+
+  <h3 id="s10-3">10.3 管理员专用命令</h3>
+  <table class="cmd-table">
+    <thead><tr><th>命令</th><th>行为说明</th></tr></thead>
+    <tbody>
+      <tr><td>/check</td><td>全量质量检查（全量数据，不过滤）</td></tr>
+      <tr><td>/kg</td><td>全量图谱构建</td></tr>
+      <tr><td>/fix</td><td>全量链接丰富</td></tr>
+      <tr><td>/status</td><td>查看任务进度</td></tr>
+      <tr><td>/classify [文件名] 密级</td><td>管理员可修改任意文件、任意密级（无约束）</td></tr>
+      <tr><td>/users</td><td>列出所有用户（昵称/密级/部门/是否管理员/最后活跃时间）</td></tr>
+      <tr><td>/depts</td><td>列出所有部门（编码/名称/父部门）</td></tr>
+      <tr><td>/level 昵称 密级 [forever]</td><td>修改用户密级（管理员无约束）</td></tr>
+      <tr><td>/dept 昵称 部门编码</td><td>修改用户部门</td></tr>
+      <tr><td>/add dept 编码 名称 [父部门]</td><td>新增部门</td></tr>
+      <tr><td>/del dept 编码</td><td>删除部门（已绑定用户或文件则拒绝）</td></tr>
+      <tr><td>/delete 文件名</td><td>删除任意文件（含原始文件 + 维基页面 + 向量嵌入 + 数据库记录 + 映射关系）</td></tr>
+      <tr><td>/reassign 文件名 昵称</td><td>修改文件创建者</td></tr>
+      <tr><td>/set su password 新密码</td><td>修改提权密码</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s10-4">10.4 全量操作命令</h3>
+  <div class="card card-warning">
+    <p>质量检查、图谱构建、链接丰富这三个命令<strong>仅管理员可调用</strong>，对全量数据操作（不做密级过滤）。</p>
+    <p>普通用户<strong>访问不到维基目录、访问不到图谱</strong>，只能在对话中被大语言模型引用 &mdash;&mdash; 对话走 Casbin 过滤 &mdash;&mdash; 三级保护链完整。</p>
+  </div>
+
+  <h3 id="s10-5">10.5 文件名匹配规则</h3>
+  <div class="card">
+    <p>密级变更、共享域查看、文件删除、文件所有权转移等命令支持模糊匹配文件名：</p>
+    <ul style="margin:8px 0 0 20px;">
+      <li>多个匹配 &rarr; 列出候选文件让用户重新发送精确命令</li>
+      <li>零个匹配 &rarr; 报错提示文件不存在</li>
+    </ul>
+  </div>
+
+  <h3 id="s10-6">10.6 提权安全设计</h3>
+  <div class="card card-danger">
+    <table><tbody>
+      <tr><td style="width:160px;font-weight:600;">失败静默</td><td>密码错误时返回帮助信息，不暴露"密码错误"</td></tr>
+      <tr><td style="font-weight:600;">成功永久</td><td>密码正确后写入管理员标志为1，永久生效</td></tr>
+      <tr><td style="font-weight:600;">重复调用</td><td>已是管理员再调用提权命令无操作</td></tr>
+      <tr><td style="font-weight:600;">密码存储</td><td>密码存储在数据库配置表中，明文存储</td></tr>
+    </tbody></table>
+  </div>
+</div>
+
+<!-- ===== SECTION 11 ===== -->
+<div class="section" id="s11">
+  <div class="section-number">第十一章</div>
+  <h2>迁移与初始化</h2>
+
+  <h3 id="s11-1">11.1 启动时自动迁移（幂等）</h3>
+  <div class="flow">
+    <div class="flow-step"><div class="step-num">1</div><div>创建权限数据库文件</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">2</div><div>插入5个默认部门 + 提权密码配置</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">3</div><div>扫描源文件目录：有完整元数据的跳过；缺少字段的迁移为创建者空、密级5、共享域"本部门"、所属部门空</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">4</div><div>在源文件表中插入对应的记录</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">5</div><div>同步向量数据库：将所有文本块的密级设为5、共享域设为"本部门"、所属部门设为空</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">6</div><div>初始化 Casbin：创建模型定义文件、创建策略定义文件、加载执行器</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">7</div><div>记录日志：迁移完成，标记待接管文件数量</div></div>
+  </div>
+
+  <h3 id="s11-2">11.2 现有文档迁移</h3>
+  <div class="card card-warning">
+    <p>现有的两个地理信息系统文档迁移状态：创建者为空（待管理员接管）、密级为5、共享域为"本部门"、所属部门为空。</p>
+    <p style="margin-top:8px;"><strong>首个管理员出现</strong>：首个成功执行提权命令的真实用户成为引导管理员，此时回填所有迁移文件的创建者为该用户的微信标识。</p>
+    <p style="margin-top:8px;"><strong>引导期保护</strong>：在首个管理员出现前，迁移文件的创建者绕过规则不生效（空创建者永不匹配），靠密级5兜底。</p>
+  </div>
+
+  <h3 id="s11-3">11.3 密级扩展</h3>
+  <div class="card">
+    <p>密级数字无上限（30、50都可以），5级只是初始默认。管理员用提级命令可设任意值。</p>
+    <p>部门扩展：通过新增部门命令可任意嵌套层级。</p>
+  </div>
+
+  <h3 id="s11-4">11.4 数据一致性校验</h3>
+  <table>
+    <thead><tr><th>校验对象</th><th>校验规则</th><th>不一致时处理</th></tr></thead>
+    <tbody>
+      <tr><td>文件元数据 vs 数据库</td><td>密级、共享域、所属部门、创建者是否一致</td><td>以数据库为准，重写文件元数据</td></tr>
+      <tr><td>向量数据库 vs 数据库</td><td>密级、共享域、所属部门是否一致</td><td>以数据库为准，更新向量数据库</td></tr>
+      <tr><td>映射表 vs 实际维基目录</td><td>映射关系是否完整</td><td>缺失则补登记</td></tr>
+      <tr><td>临时提级到期用户</td><td>检查临时提级到期时间</td><td>回退到永久密级</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s11-5">11.5 回滚</h3>
+  <div class="card card-danger">
+    <p>删除权限数据库文件和策略目录即可回滚。文件元数据保留不影响旧代码运行。回滚前必须先备份整个维基目录。</p>
+  </div>
+</div>
+
+<!-- ===== SECTION 12 ===== -->
+<div class="section" id="s12">
+  <div class="section-number">第十二章</div>
+  <h2>用户生命周期</h2>
+  <div class="flow">
+    <div class="flow-step"><div class="step-num">1</div><div><strong>新用户出现</strong> &mdash;&mdash; 自动插入：密级=5、永久密级=5、部门=空、管理员标志=0</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">2</div><div><strong>正常使用</strong> &mdash;&mdash; 上传文件、查询信息、对话问答</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">3</div><div><strong>可选</strong>：给自己设昵称</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">4</div><div><strong>可选</strong>：管理员分配部门</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">5</div><div><strong>可选</strong>：管理员永久提级，或同部门上级临时提级</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">6</div><div><strong>可选</strong>：用户自助提权为管理员</div></div>
+    <div class="flow-arrow">&#8595;</div>
+    <div class="flow-step"><div class="step-num">7</div><div><strong>可选</strong>：管理员降回原级</div></div>
+  </div>
+  <div class="callout callout-info">
+    <div class="callout-icon">&#9432;</div>
+    <div>新用户自动最低级（密级5、部门空），无需审批。管理员或同部门上级主动赋权。</div>
+  </div>
+</div>
+
+<!-- ===== SECTION 13 ===== -->
+<div class="section" id="s13">
+  <div class="section-number">第十三章</div>
+  <h2>实现改动文件清单</h2>
+
+  <h3 id="s13-1">13.1 新增文件</h3>
+  <ul class="file-list">
+    <li><span class="file-icon">PY</span>权限模块入口文件<span class="file-desc">模块包初始化</span></li>
+    <li><span class="file-icon">PY</span>数据库连接管理文件<span class="file-desc">数据库连接、表结构初始化、数据迁移</span></li>
+    <li><span class="file-icon">PY</span>数据模型文件<span class="file-desc">用户、文件、部门的数据类定义</span></li>
+    <li><span class="file-icon">PY</span>Casbin 适配器文件<span class="file-desc">Casbin 集成：格式转换、批量判定、执行器单例</span></li>
+    <li><span class="file-icon">PY</span>业务规则文件<span class="file-desc">读取权限判定、密级变更权限判定、提级权限判定、可见文件过滤、可见页面过滤、临时提级到期检查</span></li>
+    <li><span class="file-icon">PY</span>文件元数据文件<span class="file-desc">元数据读写、与数据库同步</span></li>
+    <li><span class="file-icon">PY</span>命令实现文件<span class="file-desc">密级变更、共享域、提级、昵称、提权等命令实现</span></li>
+    <li><span class="file-icon">PY</span>启动迁移文件<span class="file-desc">启动时的迁移逻辑</span></li>
+    <li><span class="file-icon">CONF</span>Casbin 模型定义文件<span class="file-desc">权限判定的模型配置</span></li>
+    <li><span class="file-icon">CSV</span>Casbin 策略定义文件<span class="file-desc">权限判定的策略配置</span></li>
+    <li><span class="file-icon">TEST</span>Casbin 规则单元测试<span class="file-desc">验证判定规则正确性</span></li>
+    <li><span class="file-icon">TEST</span>业务规则单元测试<span class="file-desc">验证可见文件/可见页面/提级约束逻辑</span></li>
+    <li><span class="file-icon">TEST</span>命令行为单元测试<span class="file-desc">验证各命令的行为正确性</span></li>
+  </ul>
+
+  <h3 id="s13-2">13.2 修改文件</h3>
+  <table>
+    <thead><tr><th>文件</th><th>改动内容</th></tr></thead>
+    <tbody>
+      <tr><td>Web界面服务</td><td>启动时调用迁移逻辑；接口层注入用户标识；对话接口注入用户对象到混合检索</td></tr>
+      <tr><td>命令行服务</td><td>已知命令列表增加提级、昵称、部门等新命令；调度层按管理员状态过滤可见命令</td></tr>
+      <tr><td>命令行任务</td><td>文件列表命令改为走可见文件过滤；新增密级变更、共享域、提级、昵称、提权等命令实现</td></tr>
+      <tr><td>命令行队列</td><td>默认超时配置增加新命令的超时设置</td></tr>
+      <tr><td>向量嵌入服务</td><td>数据库表结构增加密级、共享域、所属部门字段；向量检索增加页面标识范围参数</td></tr>
+      <tr><td>混合检索服务</td><td>增加用户参数，先走可见页面过滤再检索</td></tr>
+      <tr><td>操作服务</td><td>新增文件删除功能（管理员用，含映射关系清理）</td></tr>
+      <tr><td>聊天日志服务</td><td>上传链路写文件元数据（含密级、共享域、所属部门）</td></tr>
+      <tr><td>连接桥主入口</td><td>白名单改为动态加入（自动密级5 + 部门空），新用户写入数据库</td></tr>
+      <tr><td>连接桥命令类型</td><td>已知命令列表增加新命令</td></tr>
+      <tr><td>连接桥命令路由</td><td>路由支持默认设置、共享域、提级子命令；管理员命令扁平化；昵称解析</td></tr>
+      <tr><td>系统配置文件</td><td>增加权限默认密级和默认共享域配置项</td></tr>
+      <tr><td>依赖清单</td><td>增加 Casbin 依赖</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s13-3">13.3 实现顺序</h3>
+  <div class="phase-timeline">
+    <div class="phase-item">
+      <div class="phase-label">阶段一</div>
+      <div class="phase-title">权限模块骨架 + Casbin 集成</div>
+      <div class="phase-desc">数据库管理 + 数据模型 + Casbin 适配器 + 业务规则 + 模型定义 + 策略定义 + 单元测试</div>
+    </div>
+    <div class="phase-item">
+      <div class="phase-label">阶段二</div>
+      <div class="phase-title">启动迁移</div>
+      <div class="phase-desc">启动迁移逻辑 + 文件元数据同步 + 现有2个文档迁移</div>
+    </div>
+    <div class="phase-item">
+      <div class="phase-label">阶段三</div>
+      <div class="phase-title">命令实现</div>
+      <div class="phase-desc">命令实现文件 + 命令行服务路由 + 命令行任务改造（文件列表 + 共享域 + 提级 + 昵称）</div>
+    </div>
+    <div class="phase-item">
+      <div class="phase-label">阶段四</div>
+      <div class="phase-title">搜索链路改造</div>
+      <div class="phase-desc">混合检索增加 Casbin 过滤 + 向量嵌入增加页面范围参数 + 映射关系维护</div>
+    </div>
+    <div class="phase-item">
+      <div class="phase-label">阶段五</div>
+      <div class="phase-title">连接桥改造</div>
+      <div class="phase-desc">连接桥动态白名单 + 上传链路写文件元数据 + 昵称解析</div>
+    </div>
+    <div class="phase-item">
+      <div class="phase-label">阶段六</div>
+      <div class="phase-title">端到端测试</div>
+      <div class="phase-desc">双微信号场景验证 + 跨部门权限隔离验证 + 临时提级回退验证</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SECTION 14 ===== -->
+<div class="section" id="s14">
+  <div class="section-number">第十四章</div>
+  <h2>扩展性</h2>
+
+  <h3 id="s14-1">14.1 项目维度</h3>
+  <div class="card">
+    <p>如果未来需要"项目级"权限（跨部门的临时团队），可新增项目表和项目成员表，Casbin 模型增加第三套继承关系（项目继承）。</p>
+  </div>
+
+  <h3 id="s14-2">14.2 时间维度</h3>
+  <div class="card">
+    <p>当前已通过临时提级到期时间 + 懒检查实现临时提级。未来可扩展到文件级临时授权。</p>
+  </div>
+</div>
+
+<!-- ===== SECTION 15 ===== -->
+<div class="section" id="s15">
+  <div class="section-number">第十五章</div>
+  <h2>风险点</h2>
+
+  <div class="risk-item"><div class="risk-num">1</div><div class="risk-content"><div class="risk-title">Casbin 学习曲线</div><div class="risk-desc">团队需要熟悉配置文件语法，但比手写权限代码更易维护。</div></div></div>
+  <div class="risk-item"><div class="risk-num">2</div><div class="risk-content"><div class="risk-title">Casbin 批量判定性能</div><div class="risk-desc">1000个源文件批量判定 &lt; 10毫秒；超过1万个文件需加索引或缓存。</div></div></div>
+  <div class="risk-item"><div class="risk-num">3</div><div class="risk-content"><div class="risk-title">维基页面可见判定</div><div class="risk-desc">与逻辑要求所有源文件都可见，可能让部分内容无法检索（正确行为）。</div></div></div>
+  <div class="risk-item"><div class="risk-num">4</div><div class="risk-content"><div class="risk-title">全量操作命令</div><div class="risk-desc">管理员执行时读所有密级文件。管理员输出敏感内容是预期行为。</div></div></div>
+  <div class="risk-item"><div class="risk-num">5</div><div class="risk-content"><div class="risk-title">引导期时序</div><div class="risk-desc">迁移文件创建者为空，在首个管理员出现前创建者绕过不生效，靠密级5兜底。可接受。</div></div></div>
+  <div class="risk-item"><div class="risk-num">6</div><div class="risk-content"><div class="risk-title">部门层级循环</div><div class="risk-desc">新增部门时需检测无环，防止循环引用。</div></div></div>
+  <div class="risk-item"><div class="risk-num">7</div><div class="risk-content"><div class="risk-title">微信标识隐私</div><div class="risk-desc">用户列表命令会暴露微信标识，仅管理员可见。可接受。</div></div></div>
+  <div class="risk-item"><div class="risk-num">8</div><div class="risk-content"><div class="risk-title">回滚前需备份</div><div class="risk-desc">删除权限数据库即可回滚，但操作前必须备份整个维基目录。</div></div></div>
+  <div class="risk-item"><div class="risk-num">9</div><div class="risk-content"><div class="risk-title">临时提级遗漏</div><div class="risk-desc">懒检查依赖用户请求触发，如果用户24小时内不活跃则到期后下次请求才回退。不影响安全性。</div></div></div>
+  <div class="risk-item"><div class="risk-num">10</div><div class="risk-content"><div class="risk-title">昵称唯一性</div><div class="risk-desc">昵称冲突时需提示换一个，避免歧义。</div></div></div>
+</div>
+
+<!-- ===== SECTION 16 ===== -->
+<div class="section" id="s16">
+  <div class="section-number">第十六章</div>
+  <h2>参考资料</h2>
+  <div class="card">
+    <ul style="margin:0 0 0 20px;line-height:2.2;">
+      <li>Apache Casbin 官网：casbin.org</li>
+      <li>Casbin GitHub 仓库：github.com/apache/casbin</li>
+      <li>Casbin 模型语法文档：casbin.org/docs/syntax-for-models</li>
+      <li>Casbin 模型库：v3.casbin.org/gallery</li>
+      <li>Casbin 中文文档：v1.casbin.org/docs/zh-CN/syntax-for-models</li>
+    </ul>
+  </div>
+</div>
+
+</main>
+</div>
+
+<footer>基于 Casbin 的企业知识库权限设计 &middot; 最终版 &middot; 2026-07-02</footer>
+
+<script>
+const sections = document.querySelectorAll('.section[id], h3[id]');
+const navLinks = document.querySelectorAll('aside a');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      navLinks.forEach(link => link.classList.remove('active'));
+      const id = entry.target.getAttribute('id');
+      const activeLink = document.querySelector(`aside a[href="#${id}"]`);
+      if (activeLink) activeLink.classList.add('active');
+    }
+  });
+}, { rootMargin: '-80px 0px -70% 0px', threshold: 0 });
+sections.forEach(section => observer.observe(section));
+navLinks.forEach(link => {
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    const target = document.querySelector(link.getAttribute('href'));
+    if (target) target.scrollIntoView({ behavior: 'smooth' });
+  });
+});
+</script>
+</body>
+</html>

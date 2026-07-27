@@ -1,0 +1,2286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>企业知识库密级分层 ACL 详细设计</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ===== Design Tokens (Light Mode) ===== */
+:root {
+  --primary: #553F83;
+  --secondary: #111111;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --surface: #553F83;
+  --text: #1a1425;
+  --neutral: #553F83;
+  --bg: #ffffff;
+  --bg-elevated: #faf9fc;
+  --bg-card: #f7f5fb;
+  --bg-code: #f5f3f9;
+  --border: rgba(85,63,131,0.12);
+  --border-accent: rgba(85,63,131,0.4);
+  --text-primary: #1a1425;
+  --text-secondary: rgba(26,20,37,0.72);
+  --text-muted: rgba(26,20,37,0.5);
+  --text-code: #3d2a5c;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --font-serif: 'IBM Plex Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+  --shadow-card: 0 2px 8px rgba(85,63,131,0.06), 0 0 1px rgba(85,63,131,0.15);
+  --shadow-elevated: 0 8px 32px rgba(85,63,131,0.08), 0 0 1px rgba(85,63,131,0.2);
+  --transition: 0.2s ease;
+}
+
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--text-primary);
+  background: var(--bg);
+  min-height: 100vh;
+}
+
+/* ===== Navigation Sidebar ===== */
+.nav-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 280px;
+  height: 100vh;
+  background: var(--bg-elevated);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  z-index: 100;
+  padding: var(--spacing-lg) 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--primary) transparent;
+}
+
+.nav-sidebar::-webkit-scrollbar { width: 4px; }
+.nav-sidebar::-webkit-scrollbar-track { background: transparent; }
+.nav-sidebar::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 2px; }
+
+.nav-brand {
+  padding: 0 var(--spacing-lg) var(--spacing-lg);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--spacing-md);
+}
+
+.nav-brand-title {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.nav-brand-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: var(--spacing-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.nav-section {
+  padding: var(--spacing-sm) var(--spacing-lg);
+}
+
+.nav-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  margin-bottom: var(--spacing-sm);
+  padding-left: var(--spacing-sm);
+}
+
+.nav-link {
+  display: block;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.85rem;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition);
+  line-height: 1.5;
+}
+
+.nav-link:hover {
+  color: var(--text-primary);
+  background: rgba(85,63,131,0.2);
+}
+
+.nav-link.active {
+  color: var(--text-primary);
+  background: rgba(85,63,131,0.3);
+  font-weight: 500;
+}
+
+.nav-link .nav-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-right: var(--spacing-sm);
+}
+
+/* ===== Main Content ===== */
+.main-content {
+  margin-left: 280px;
+  padding: var(--spacing-xl) var(--spacing-xl) 80px;
+  max-width: 960px;
+}
+
+/* ===== Hero Section ===== */
+.hero {
+  background: linear-gradient(135deg, var(--primary) 0%, #3a2860 100%);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-lg);
+  margin-bottom: var(--spacing-xl);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -20%;
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.hero-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  background: rgba(255,255,255,0.12);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  color: rgba(255,255,255,0.85);
+  margin-bottom: var(--spacing-md);
+}
+
+.hero h1 {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  margin-bottom: var(--spacing-sm);
+  color: #ffffff;
+}
+
+.hero-meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: rgba(255,255,255,0.6);
+  display: flex;
+  gap: var(--spacing-lg);
+  flex-wrap: wrap;
+}
+
+.hero-meta span {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+/* ===== Section ===== */
+.section {
+  margin-bottom: var(--spacing-xl);
+  scroll-margin-top: var(--spacing-lg);
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  padding-bottom: var(--spacing-sm);
+  border-bottom: 1px solid var(--border);
+}
+
+.section-num {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--primary);
+  background: rgba(85,63,131,0.15);
+  padding: 2px var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  letter-spacing: 0.05em;
+}
+
+.section-title {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+/* ===== Subsection ===== */
+.subsection {
+  margin-bottom: var(--spacing-lg);
+  scroll-margin-top: var(--spacing-lg);
+}
+
+.subsection-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+}
+
+.subsection-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.subsection-title {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* ===== Paragraph ===== */
+p {
+  margin-bottom: var(--spacing-md);
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+p strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+p code, li code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg-code);
+  color: var(--text-code);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+/* ===== Cards ===== */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+  margin-bottom: var(--spacing-md);
+  box-shadow: var(--shadow-card);
+}
+
+.card-accent {
+  border-left: 3px solid var(--primary);
+}
+
+.card-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  margin-bottom: var(--spacing-sm);
+}
+
+.card-title {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-sm);
+}
+
+/* ===== Code Blocks ===== */
+.code-block {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: var(--spacing-md);
+}
+
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: rgba(85,63,131,0.1);
+  border-bottom: 1px solid var(--border);
+}
+
+.code-lang {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.code-body {
+  padding: var(--spacing-md);
+  overflow-x: auto;
+}
+
+.code-body pre {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.7;
+  color: var(--text-code);
+  white-space: pre;
+  margin: 0;
+}
+
+/* Syntax highlighting (light mode) */
+.kw { color: #6b21a8; }
+.fn { color: #1d4ed8; }
+.str { color: #15803d; }
+.cm { color: rgba(26,20,37,0.4); font-style: italic; }
+.num { color: #b45309; }
+.op { color: #0e7490; }
+.var { color: #1a1425; }
+.type { color: #b45309; }
+.param { color: #be185d; }
+.dec { color: #6b21a8; }
+
+/* ===== Tables ===== */
+.table-wrap {
+  overflow-x: auto;
+  margin-bottom: var(--spacing-md);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+thead {
+  background: rgba(85,63,131,0.15);
+}
+
+th {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: var(--spacing-sm) var(--spacing-md);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: var(--spacing-sm) var(--spacing-md);
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+tr:last-child td { border-bottom: none; }
+
+tr:hover td {
+  background: rgba(85,63,131,0.05);
+}
+
+td code {
+  font-size: 0.8em;
+}
+
+/* ===== Flow Diagrams ===== */
+.flow {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+  margin-bottom: var(--spacing-md);
+}
+
+.flow-title {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  margin-bottom: var(--spacing-md);
+}
+
+.flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.flow-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-md);
+  padding: var(--spacing-sm) 0;
+}
+
+.flow-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 24px;
+}
+
+.flow-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid rgba(85,63,131,0.4);
+  flex-shrink: 0;
+}
+
+.flow-line {
+  width: 2px;
+  flex: 1;
+  min-height: 16px;
+  background: rgba(85,63,131,0.3);
+}
+
+.flow-content {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  padding-top: 0;
+}
+
+.flow-content strong {
+  color: var(--text-primary);
+}
+
+.flow-arrow {
+  text-align: center;
+  color: var(--primary);
+  font-size: 1.2rem;
+  padding: 2px 0;
+  margin-left: 4px;
+}
+
+/* ===== Callout / Alert ===== */
+.callout {
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  margin-bottom: var(--spacing-md);
+  display: flex;
+  gap: var(--spacing-md);
+  align-items: flex-start;
+}
+
+.callout-icon {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.callout-body {
+  flex: 1;
+}
+
+.callout-title {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: var(--spacing-xs);
+}
+
+.callout-text {
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.callout-danger {
+  background: rgba(220,38,38,0.08);
+  border: 1px solid rgba(220,38,38,0.2);
+  border-left: 3px solid var(--danger);
+}
+.callout-danger .callout-title { color: var(--danger); }
+.callout-danger .callout-text { color: rgba(26,20,37,0.78); }
+
+.callout-warning {
+  background: rgba(217,119,6,0.08);
+  border: 1px solid rgba(217,119,6,0.2);
+  border-left: 3px solid var(--warning);
+}
+.callout-warning .callout-title { color: var(--warning); }
+.callout-warning .callout-text { color: rgba(26,20,37,0.78); }
+
+.callout-info {
+  background: rgba(85,63,131,0.1);
+  border: 1px solid rgba(85,63,131,0.25);
+  border-left: 3px solid var(--primary);
+}
+.callout-info .callout-title { color: #553F83; }
+.callout-info .callout-text { color: rgba(26,20,37,0.78); }
+
+.callout-success {
+  background: rgba(22,163,74,0.08);
+  border: 1px solid rgba(22,163,74,0.2);
+  border-left: 3px solid var(--success);
+}
+.callout-success .callout-title { color: var(--success); }
+.callout-success .callout-text { color: rgba(26,20,37,0.78); }
+
+/* ===== Badge ===== */
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  vertical-align: middle;
+}
+
+.badge-primary { background: rgba(85,63,131,0.15); color: #553F83; }
+.badge-success { background: rgba(22,163,74,0.15); color: var(--success); }
+.badge-warning { background: rgba(217,119,6,0.15); color: var(--warning); }
+.badge-danger  { background: rgba(220,38,38,0.15); color: var(--danger); }
+.badge-neutral { background: rgba(255,255,255,0.08); color: var(--text-muted); }
+
+/* ===== Lists ===== */
+.list {
+  list-style: none;
+  padding: 0;
+  margin-bottom: var(--spacing-md);
+}
+
+.list-item {
+  padding: var(--spacing-xs) 0 var(--spacing-xs) var(--spacing-lg);
+  position: relative;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.list-item::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  opacity: 0.6;
+}
+
+.list-item strong {
+  color: var(--text-primary);
+}
+
+/* ===== Inline Flow (horizontal) ===== */
+.inline-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.inline-flow-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.inline-flow-arrow {
+  color: var(--primary);
+  font-size: 1rem;
+}
+
+/* ===== Two Column Layout ===== */
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+
+@media (max-width: 768px) {
+  .two-col { grid-template-columns: 1fr; }
+}
+
+/* ===== Phase Timeline ===== */
+.phase-timeline {
+  position: relative;
+  margin-bottom: var(--spacing-md);
+}
+
+.phase {
+  display: flex;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  position: relative;
+}
+
+.phase-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+}
+
+.phase-num {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.phase-connector {
+  width: 2px;
+  flex: 1;
+  min-height: 20px;
+  background: rgba(85,63,131,0.3);
+}
+
+.phase-body {
+  flex: 1;
+  padding-bottom: var(--spacing-sm);
+}
+
+.phase-title {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-xs);
+}
+
+.phase-desc {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.phase-desc code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--bg-code);
+  color: var(--text-code);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+/* ===== Risk Item ===== */
+.risk-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  margin-bottom: var(--spacing-sm);
+  display: flex;
+  gap: var(--spacing-md);
+  align-items: flex-start;
+}
+
+.risk-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--warning);
+  background: rgba(217,119,6,0.1);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.risk-body {
+  flex: 1;
+}
+
+.risk-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-xs);
+  font-size: 0.92rem;
+}
+
+.risk-mitigation {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.risk-mitigation strong {
+  color: var(--success);
+}
+
+/* ===== File Change Card ===== */
+.file-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  margin-bottom: var(--spacing-sm);
+  display: flex;
+  gap: var(--spacing-md);
+  align-items: flex-start;
+}
+
+.file-icon {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.file-icon-new {
+  background: rgba(22,163,74,0.15);
+  color: var(--success);
+}
+
+.file-icon-mod {
+  background: rgba(217,119,6,0.15);
+  color: var(--warning);
+}
+
+.file-body {
+  flex: 1;
+}
+
+.file-path {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-code);
+  margin-bottom: var(--spacing-xs);
+  word-break: break-all;
+}
+
+.file-desc {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* ===== Invariant Rule ===== */
+.invariant {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  margin-bottom: var(--spacing-sm);
+}
+
+.invariant-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--danger);
+  margin-bottom: var(--spacing-xs);
+}
+
+.invariant-text {
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(85,63,131,0.3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(85,63,131,0.5); }
+
+/* ===== Responsive ===== */
+@media (max-width: 900px) {
+  .nav-sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+  .nav-sidebar.open { transform: translateX(0); }
+  .main-content { margin-left: 0; padding: var(--spacing-md); }
+  .mobile-toggle { display: flex !important; }
+}
+
+.mobile-toggle {
+  display: none;
+  position: fixed;
+  top: var(--spacing-md);
+  left: var(--spacing-md);
+  z-index: 200;
+  width: 40px;
+  height: 40px;
+  background: var(--primary);
+  border: none;
+  border-radius: var(--radius-sm);
+  color: white;
+  font-size: 1.2rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== Back to top ===== */
+.back-top {
+  position: fixed;
+  bottom: var(--spacing-lg);
+  right: var(--spacing-lg);
+  width: 40px;
+  height: 40px;
+  background: var(--primary);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 50%;
+  color: white;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--transition);
+  z-index: 50;
+}
+
+.back-top.visible { opacity: 1; }
+.back-top:hover { background: #6b4fa0; }
+
+/* ===== Print ===== */
+@media print {
+  .nav-sidebar, .mobile-toggle, .back-top { display: none !important; }
+  .main-content { margin-left: 0; }
+  body { background: white; color: black; }
+  .card, .code-block, .flow, .callout, .invariant, .risk-item, .file-card {
+    break-inside: avoid;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- Mobile Toggle -->
+<button class="mobile-toggle" onclick="document.querySelector('.nav-sidebar').classList.toggle('open')" aria-label="Toggle navigation">&#9776;</button>
+
+<!-- Navigation Sidebar -->
+<nav class="nav-sidebar" id="sidebar">
+  <div class="nav-brand">
+    <div class="nav-brand-title">密级分层 ACL</div>
+    <div class="nav-brand-sub">Enterprise Knowledge Base &middot; v1.0</div>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-section-label">核心设计</div>
+    <a class="nav-link" href="#s1"><span class="nav-num">01</span>权限模型核心</a>
+    <a class="nav-link" href="#s1-1"><span class="nav-num">&nbsp;</span>LBAC + creator-bypass</a>
+    <a class="nav-link" href="#s1-2"><span class="nav-num">&nbsp;</span>概念定义</a>
+    <a class="nav-link" href="#s1-3"><span class="nav-num">&nbsp;</span>关键不变量</a>
+    <a class="nav-link" href="#s1-4"><span class="nav-num">&nbsp;</span>默认密级规则</a>
+    <a class="nav-link" href="#s1-5"><span class="nav-num">&nbsp;</span>可见性过滤</a>
+    <a class="nav-link" href="#s1-6"><span class="nav-num">&nbsp;</span>密级保护范围</a>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-section-label">数据层</div>
+    <a class="nav-link" href="#s2"><span class="nav-num">02</span>数据模型</a>
+    <a class="nav-link" href="#s2-1"><span class="nav-num">&nbsp;</span>SQLite Schema</a>
+    <a class="nav-link" href="#s2-2"><span class="nav-num">&nbsp;</span>文件 Frontmatter</a>
+    <a class="nav-link" href="#s2-3"><span class="nav-num">&nbsp;</span>真相源约定</a>
+    <a class="nav-link" href="#s2-4"><span class="nav-num">&nbsp;</span>Embedding 索引</a>
+    <a class="nav-link" href="#s2-5"><span class="nav-num">&nbsp;</span>/classify 数据流</a>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-section-label">命令层</div>
+    <a class="nav-link" href="#s3"><span class="nav-num">03</span>命令全集</a>
+    <a class="nav-link" href="#s3-1"><span class="nav-num">&nbsp;</span>普通用户命令</a>
+    <a class="nav-link" href="#s3-2"><span class="nav-num">&nbsp;</span>Admin 命令</a>
+    <a class="nav-link" href="#s3-3"><span class="nav-num">&nbsp;</span>/check /kg /fix 过滤</a>
+    <a class="nav-link" href="#s3-4"><span class="nav-num">&nbsp;</span>文件名匹配规则</a>
+    <a class="nav-link" href="#s3-5"><span class="nav-num">&nbsp;</span>/su 安全设计</a>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-section-label">运维层</div>
+    <a class="nav-link" href="#s4"><span class="nav-num">04</span>迁移与初始化</a>
+    <a class="nav-link" href="#s5"><span class="nav-num">05</span>用户生命周期</a>
+    <a class="nav-link" href="#s6"><span class="nav-num">06</span>上传链路</a>
+    <a class="nav-link" href="#s7"><span class="nav-num">07</span>Chat 链路</a>
+  </div>
+
+  <div class="nav-section">
+    <div class="nav-section-label">实现层</div>
+    <a class="nav-link" href="#s8"><span class="nav-num">08</span>实现改动文件清单</a>
+    <a class="nav-link" href="#s9"><span class="nav-num">09</span>风险点</a>
+  </div>
+</nav>
+
+<!-- Main Content -->
+<main class="main-content">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-badge">Detailed Design Specification</div>
+    <h1>企业知识库密级分层 ACL 设计</h1>
+    <div class="hero-meta">
+      <span>日期 2026-06-29</span>
+      <span>模型 LBAC + creator-bypass</span>
+      <span>层级 5 级可扩展</span>
+    </div>
+  </div>
+
+  <!-- ==================== Section 1 ==================== -->
+  <section class="section" id="s1">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2 class="section-title">权限模型核心</h2>
+    </div>
+
+    <!-- 1.1 LBAC + creator-bypass -->
+    <div class="subsection" id="s1-1">
+      <div class="subsection-header">
+        <span class="subsection-num">1.1</span>
+        <h3 class="subsection-title">LBAC + creator-bypass</h3>
+      </div>
+
+      <p>采用 <strong>Lattice-Based Access Control (LBAC)</strong>，数字方向：<strong>小 = 高密</strong>。</p>
+
+      <div class="two-col">
+        <div class="card card-accent">
+          <div class="card-label">密级方向</div>
+          <div class="card-title">level=1 → 最高密</div>
+          <p style="margin-bottom:0;color:var(--text-secondary);font-size:0.88rem;">仅 clearance=1 可见（即 CEO/admin）</p>
+        </div>
+        <div class="card card-accent">
+          <div class="card-label">密级方向</div>
+          <div class="card-title">level=N → 全员可见</div>
+          <p style="margin-bottom:0;color:var(--text-secondary);font-size:0.88rem;">N 随企业规模扩展，初始 5 级</p>
+        </div>
+      </div>
+
+      <p>核心规则实现：</p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">python &mdash; can_read</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">def</span> <span class="fn">can_read</span>(<span class="param">user</span>, <span class="param">file</span>) -> <span class="type">bool</span>:
+    <span class="cm"># creator-bypass: 自己的文件自己能看</span>
+    <span class="kw">if</span> file.creator == user.id:
+        <span class="kw">return</span> <span class="type">True</span>
+    <span class="cm"># LBAC: 用户 clearance 数字 ≤ 文件 level 才能看</span>
+    <span class="kw">return</span> user.clearance <= file.level</pre>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">python &mdash; can_classify</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">def</span> <span class="fn">can_classify</span>(<span class="param">user</span>, <span class="param">file</span>, <span class="param">new_level</span>) -> <span class="type">bool</span>:
+    <span class="cm"># admin 全权</span>
+    <span class="kw">if</span> user.is_admin:
+        <span class="kw">return</span> <span class="type">True</span>
+    <span class="cm"># 必须当前能看见（不能改看不见的文件）</span>
+    <span class="kw">if not</span> can_read(user, file):
+        <span class="kw">return</span> <span class="type">False</span>
+    <span class="cm"># 新 level 必须 ≥ 自己 clearance（不能提到自己看不见的范围）</span>
+    <span class="kw">return</span> new_level >= user.clearance</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1.2 概念定义 -->
+    <div class="subsection" id="s1-2">
+      <div class="subsection-header">
+        <span class="subsection-num">1.2</span>
+        <h3 class="subsection-title">概念定义</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>概念</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>clearance</code></td>
+              <td>用户属性，整数，1=最高（admin），N=最低（全员），来自绑定的角色</td>
+            </tr>
+            <tr>
+              <td><code>level</code></td>
+              <td>文件属性，整数，1=最高密（仅 clearance=1 可见），N=公开</td>
+            </tr>
+            <tr>
+              <td><code>role</code></td>
+              <td>角色名，映射到 clearance 数字，可任意定义</td>
+            </tr>
+            <tr>
+              <td><code>admin</code></td>
+              <td>拥有 <code>is_admin=True</code> 标志的用户，绕过所有 classify 限制</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 1.3 关键不变量 -->
+    <div class="subsection" id="s1-3">
+      <div class="subsection-header">
+        <span class="subsection-num">1.3</span>
+        <h3 class="subsection-title">关键不变量</h3>
+      </div>
+
+      <div class="invariant">
+        <div class="invariant-label">Invariant 01</div>
+        <div class="invariant-text">clearance 永远 ≥ 1，level 永远 ≥ 1</div>
+      </div>
+      <div class="invariant">
+        <div class="invariant-label">Invariant 02</div>
+        <div class="invariant-text">数字方向：小 = 高密</div>
+      </div>
+      <div class="invariant">
+        <div class="invariant-label">Invariant 03</div>
+        <div class="invariant-text">admin.clearance = 1（除非显式 demote）</div>
+      </div>
+      <div class="invariant" style="border-left-color: var(--danger); background: rgba(220,38,38,0.04);">
+        <div class="invariant-label" style="color: var(--danger);">铁律</div>
+        <div class="invariant-text">所有可见性过滤由代码强制执行，LLM 永远只看到过滤后的集合</div>
+      </div>
+    </div>
+
+    <!-- 1.4 默认密级规则 -->
+    <div class="subsection" id="s1-4">
+      <div class="subsection-header">
+        <span class="subsection-num">1.4</span>
+        <h3 class="subsection-title">默认密级规则</h3>
+      </div>
+
+      <p>上传时文件的默认 level = 创建者 clearance（向上透明、向下需主动降密）。</p>
+
+      <div class="callout callout-info">
+        <div class="callout-icon">&#128161;</div>
+        <div class="callout-body">
+          <div class="callout-title">示例</div>
+          <div class="callout-text">
+            老三（clearance=3）上传文件 → level=3 → 老大(1)/老二(2)/老三(3) 都能看，老四(4) 不能看<br>
+            老三可 <code>/classify foo.md 5</code> 降密让老四可见<br>
+            老三不可 <code>/classify foo.md 1</code> 提密到自己 clearance 之上
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1.5 可见性过滤 -->
+    <div class="subsection" id="s1-5">
+      <div class="subsection-header">
+        <span class="subsection-num">1.5</span>
+        <h3 class="subsection-title">可见性过滤</h3>
+      </div>
+
+      <p>所有出口统一通过 <code>visible_chunks(user_clearance, all_chunks)</code> 过滤：</p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">python &mdash; visible_chunks</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">def</span> <span class="fn">visible_chunks</span>(<span class="param">user_clearance</span>: <span class="type">int</span>, <span class="param">chunks</span>: <span class="type">List[Chunk]</span>) -> <span class="type">List[Chunk]</span>:
+    <span class="kw">return</span> [c <span class="kw">for</span> c <span class="kw">in</span> chunks <span class="kw">if</span> c.level >= user_clearance]</pre>
+        </div>
+      </div>
+
+      <p><strong>调用点清单（防漏）</strong>：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>调用点</th><th>过滤方式</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>hybrid_search()</code></td>
+              <td>DuckDB 查询 WHERE 子句带 level 过滤</td>
+              <td><span class="badge badge-primary">核心</span></td>
+            </tr>
+            <tr>
+              <td><code>_chat_simple()</code></td>
+              <td>组装 LLM 上下文前过滤</td>
+              <td><span class="badge badge-primary">核心</span></td>
+            </tr>
+            <tr>
+              <td><code>/ls</code></td>
+              <td>SQLite 查询 WHERE 子句带 level 过滤</td>
+              <td><span class="badge badge-neutral">命令</span></td>
+            </tr>
+            <tr>
+              <td><code>/check</code> 报告</td>
+              <td>仅 admin，全量（不过滤）</td>
+              <td><span class="badge badge-warning">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/kg</code> <code>/fix</code></td>
+              <td>仅 admin，全量（不过滤）</td>
+              <td><span class="badge badge-warning">admin</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-danger">
+        <div class="callout-icon">&#128274;</div>
+        <div class="callout-body">
+          <div class="callout-title">禁止</div>
+          <div class="callout-text">
+            直接读 raw 文件、直接查 DuckDB 不带 WHERE、直接遍历 sources 目录——必须经过封装函数。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1.6 密级保护范围 -->
+    <div class="subsection" id="s1-6">
+      <div class="subsection-header">
+        <span class="subsection-num">1.6</span>
+        <h3 class="subsection-title">密级保护范围</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>保护层级</th><th>范围</th><th>过滤策略</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-danger">L3</span></td>
+              <td>raw + wiki 页面 + embedding</td>
+              <td>全过滤</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-neutral">图谱</span></td>
+              <td>知识图谱</td>
+              <td>不过滤（内部技术模块，普通用户无法访问）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 2 ==================== -->
+  <section class="section" id="s2">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2 class="section-title">数据模型</h2>
+    </div>
+
+    <!-- 2.1 SQLite Schema -->
+    <div class="subsection" id="s2-1">
+      <div class="subsection-header">
+        <span class="subsection-num">2.1</span>
+        <h3 class="subsection-title">SQLite：<code>my_wiki/acl/acl.db</code></h3>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sql &mdash; roles</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">CREATE TABLE</span> <span class="type">roles</span> (
+    <span class="var">name</span>         <span class="type">TEXT</span> <span class="kw">PRIMARY KEY</span>,
+    <span class="var">clearance</span>    <span class="type">INTEGER</span> <span class="kw">NOT NULL</span>,
+    <span class="var">description</span>  <span class="type">TEXT</span>,
+    <span class="var">created_at</span>   <span class="type">TEXT</span> <span class="kw">NOT NULL</span>
+);</pre>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sql &mdash; users</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">CREATE TABLE</span> <span class="type">users</span> (
+    <span class="var">wxid</span>                    <span class="type">TEXT</span> <span class="kw">PRIMARY KEY</span>,
+    <span class="var">role</span>                    <span class="type">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="var">is_admin</span>                <span class="type">INTEGER</span> <span class="kw">NOT NULL DEFAULT</span> <span class="num">0</span>,
+    <span class="var">default_classify_level</span>  <span class="type">INTEGER</span> <span class="kw">NOT NULL DEFAULT</span> <span class="num">5</span>,
+    <span class="var">default_top_k</span>           <span class="type">INTEGER</span> <span class="kw">NOT NULL DEFAULT</span> <span class="num">5</span>,
+    <span class="var">default_quote</span>           <span class="type">INTEGER</span> <span class="kw">NOT NULL DEFAULT</span> <span class="num">0</span>,
+    <span class="var">created_at</span>              <span class="type">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="var">last_seen_at</span>            <span class="type">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="kw">FOREIGN KEY</span> (<span class="var">role</span>) <span class="kw">REFERENCES</span> <span class="type">roles</span>(<span class="var">name</span>)
+);</pre>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sql &mdash; files</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">CREATE TABLE</span> <span class="type">files</span> (
+    <span class="var">page_id</span>        <span class="type">TEXT</span> <span class="kw">PRIMARY KEY</span>,
+    <span class="var">file_path</span>      <span class="type">TEXT</span> <span class="kw">NOT NULL UNIQUE</span>,
+    <span class="var">creator</span>        <span class="type">TEXT</span> <span class="kw">NOT NULL DEFAULT</span> <span class="str">''</span>,     <span class="cm">-- 空=待 bootstrap admin 接管；逻辑引用 users.wxid，非外键（空值时无对应行）</span>
+    <span class="var">level</span>          <span class="type">INTEGER</span> <span class="kw">NOT NULL</span>,
+    <span class="var">created_at</span>     <span class="type">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="var">classified_at</span>  <span class="type">TEXT</span> <span class="kw">NOT NULL</span>
+);</pre>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sql &mdash; config + indexes + seed</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">CREATE TABLE</span> <span class="type">config</span> (
+    <span class="var">key</span>   <span class="type">TEXT</span> <span class="kw">PRIMARY KEY</span>,
+    <span class="var">value</span> <span class="type">TEXT</span> <span class="kw">NOT NULL</span>
+);
+
+<span class="kw">CREATE INDEX</span> <span class="var">idx_files_level</span> <span class="kw">ON</span> <span class="type">files</span>(<span class="var">level</span>);
+<span class="kw">CREATE INDEX</span> <span class="var">idx_files_creator</span> <span class="kw">ON</span> <span class="type">files</span>(<span class="var">creator</span>);
+
+<span class="cm">-- 初始数据</span>
+<span class="kw">INSERT INTO</span> <span class="type">roles</span> <span class="kw">VALUES</span>
+  (<span class="str">'CEO'</span>, <span class="num">1</span>, <span class="str">''</span>), (<span class="str">'副总'</span>, <span class="num">2</span>, <span class="str">''</span>), (<span class="str">'总监'</span>, <span class="num">3</span>, <span class="str">''</span>),
+  (<span class="str">'主管'</span>, <span class="num">4</span>, <span class="str">''</span>), (<span class="str">'员工'</span>, <span class="num">5</span>, <span class="str">''</span>);
+<span class="kw">INSERT INTO</span> <span class="type">config</span> <span class="kw">VALUES</span> (<span class="str">'su_password'</span>, <span class="str">'xiaolv'</span>);</pre>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout-icon">&#128218;</div>
+        <div class="callout-body">
+          <div class="callout-title">字段说明</div>
+          <div class="callout-text">
+            <code>creator</code> 字段为空字符串表示待 bootstrap admin 接管。它是逻辑引用 <code>users.wxid</code>，非外键约束（空值时无对应行）。<br>
+            <code>default_classify_level</code> 默认 5，<code>default_top_k</code> 默认 5，<code>default_quote</code> 默认 0（关闭）。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2.2 Frontmatter -->
+    <div class="subsection" id="s2-2">
+      <div class="subsection-header">
+        <span class="subsection-num">2.2</span>
+        <h3 class="subsection-title">文件 Frontmatter（SQLite 的镜像）</h3>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">markdown &mdash; frontmatter 示例</span>
+        </div>
+        <div class="code-body">
+<pre><span class="kw">---</span>
+<span class="var">title</span>: <span class="str">GEO完整操作流程手册</span>
+<span class="var">creator</span>: <span class="str">o9cq803y27PGRBtqm2E11zofJ6kg@im.wechat</span>
+<span class="var">level</span>: <span class="num">3</span>
+<span class="var">classified_at</span>: <span class="str">2026-06-29T11:50:00+08:00</span>
+<span class="kw">---</span>
+
+<span class="cm"># 文档正文...</span></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2.3 真相源约定 -->
+    <div class="subsection" id="s2-3">
+      <div class="subsection-header">
+        <span class="subsection-num">2.3</span>
+        <h3 class="subsection-title">真相源约定</h3>
+      </div>
+
+      <div class="two-col">
+        <div class="card card-accent">
+          <div class="card-label">真相源</div>
+          <div class="card-title">SQLite 是真相源</div>
+          <p style="margin-bottom:0;color:var(--text-secondary);font-size:0.88rem;">所有判定、查询走 SQLite</p>
+        </div>
+        <div class="card card-accent">
+          <div class="card-label">镜像</div>
+          <div class="card-title">Frontmatter 是镜像</div>
+          <p style="margin-bottom:0;color:var(--text-secondary);font-size:0.88rem;">每次 <code>/classify</code> 同时更新两边；启动时若不一致以 SQLite 为准并修正 frontmatter</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2.4 Embedding -->
+    <div class="subsection" id="s2-4">
+      <div class="subsection-header">
+        <span class="subsection-num">2.4</span>
+        <h3 class="subsection-title">Embedding 索引（DuckDB）</h3>
+      </div>
+
+      <p>当前 schema 加 1 列：<code>level INTEGER NOT NULL DEFAULT 5</code></p>
+
+      <ul class="list">
+        <li class="list-item">写入 chunk 时一并写入当时的 level</li>
+        <li class="list-item"><code>/classify</code> 改密级时同步：<code>UPDATE chunks SET level=? WHERE page_id=?</code></li>
+        <li class="list-item">查询时直接过滤：<code>WHERE level >= ?</code>（参数：<code>user.clearance</code>）</li>
+      </ul>
+    </div>
+
+    <!-- 2.5 /classify 数据流 -->
+    <div class="subsection" id="s2-5">
+      <div class="subsection-header">
+        <span class="subsection-num">2.5</span>
+        <h3 class="subsection-title">/classify 数据流</h3>
+      </div>
+
+      <div class="flow">
+        <div class="flow-title">数据流 &mdash; /classify foo.md 3</div>
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">用户发 <code>/classify foo.md 3</code></div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content"><strong>权限检查</strong>（can_classify）</div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content"><strong>SQLite</strong>: <code>UPDATE files SET level=3 WHERE file_path='foo.md'</code></div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content"><strong>Frontmatter</strong>: 重写 foo.md 头部</div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content"><strong>DuckDB</strong>: <code>UPDATE chunks SET level=3 WHERE page_id=foo</code></div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div></div>
+            <div class="flow-content">回复: <span style="color:var(--success);">&#10003; foo.md 密级改为 3</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 3 ==================== -->
+  <section class="section" id="s3">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2 class="section-title">命令全集</h2>
+    </div>
+
+    <!-- 3.1 普通用户 -->
+    <div class="subsection" id="s3-1">
+      <div class="subsection-header">
+        <span class="subsection-num">3.1</span>
+        <h3 class="subsection-title">普通用户（生产者 + 消费者）</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>命令</th><th>行为</th><th>权限约束</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/help</code></td>
+              <td>显示当前用户可见命令（不含 /check /kg /fix /sudo）</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/ls</code></td>
+              <td>列出自己 <code>can_read</code> 的文件</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/whoami</code></td>
+              <td>自己的 wxid / role / clearance / default_classify_level</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/classify [文件名] &lt;level&gt;</code></td>
+              <td>改密级（不带文件名=最近上传的，权限：can_classify）</td>
+              <td><span class="badge badge-warning">can_classify</span></td>
+            </tr>
+            <tr>
+              <td><code>/default classify &lt;level&gt;</code></td>
+              <td>改默认上传密级（约束：level ≥ 自己 clearance）</td>
+              <td><span class="badge badge-warning">约束</span></td>
+            </tr>
+            <tr>
+              <td><code>/default top &lt;N&gt;</code></td>
+              <td>改默认 top_k（1-50）</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/default quote on|off</code></td>
+              <td>改默认引用开关</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/top &lt;N&gt;</code></td>
+              <td>临时设本次会话 top_k（覆盖 default）</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/quote</code></td>
+              <td>临时切换本次会话引用模式（覆盖 default）</td>
+              <td><span class="badge badge-neutral">无</span></td>
+            </tr>
+            <tr>
+              <td><code>/su &lt;password&gt;</code></td>
+              <td>提权 admin（失败静默，不泄露密码存在）</td>
+              <td><span class="badge badge-danger">安全</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout-icon">&#128221;</div>
+        <div class="callout-body">
+          <div class="callout-title">注</div>
+          <div class="callout-text">
+            <code>/top</code> 和 <code>/quote</code> 保留单次命令行为，同时新增 <code>/default top</code>、<code>/default quote</code> 持久化偏好。临时值优先于 default。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.2 Admin -->
+    <div class="subsection" id="s3-2">
+      <div class="subsection-header">
+        <span class="subsection-num">3.2</span>
+        <h3 class="subsection-title">Admin 命令（除上述所有命令外，额外可用）</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>命令</th><th>行为</th><th>备注</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/help</code></td>
+              <td>显示全部命令（含 /check /kg /fix /sudo）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/check</code></td>
+              <td>全量质量检查（仅 admin，全量数据）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/kg</code></td>
+              <td>全量图谱构建（仅 admin）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/fix</code></td>
+              <td>全量链接丰富（仅 admin）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/status</code></td>
+              <td>查看任务进度（仅 admin）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/classify [文件名] &lt;level&gt;</code></td>
+              <td>admin 可改任意文件、任意 level（无约束）</td>
+              <td><span class="badge badge-danger">无约束</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo whoami</code></td>
+              <td>自己的 wxid</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo users</code></td>
+              <td>列出所有用户（wxid/role/clearance/is_admin/最后活跃）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo roles</code></td>
+              <td>列出角色（name → clearance）</td>
+              <td><span class="badge badge-primary">admin</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo set_role &lt;wxid&gt; &lt;role&gt;</code></td>
+              <td>改用户角色</td>
+              <td><span class="badge badge-warning">提权</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo add_role &lt;name&gt; &lt;clearance&gt;</code></td>
+              <td>新增角色（扩展层级）</td>
+              <td><span class="badge badge-success">扩展</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo del_role &lt;name&gt;</code></td>
+              <td>删角色（已绑用户则拒绝）</td>
+              <td><span class="badge badge-danger">删除</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo demote [wxid] [role]</code></td>
+              <td>降级（省 wxid=降自己，省 role=降到 员工）</td>
+              <td><span class="badge badge-warning">降权</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo delete &lt;文件名&gt;</code></td>
+              <td>删任意文件（含 raw + wiki + embedding + SQLite）</td>
+              <td><span class="badge badge-danger">删除</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo reassign &lt;文件名&gt; &lt;wxid&gt;</code></td>
+              <td>改文件 creator（如角色裁撤时转移文件所有权）</td>
+              <td><span class="badge badge-warning">转移</span></td>
+            </tr>
+            <tr>
+              <td><code>/sudo set_su_password &lt;new&gt;</code></td>
+              <td>改 su 密码</td>
+              <td><span class="badge badge-danger">安全</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3.3 /check /kg /fix -->
+    <div class="subsection" id="s3-3">
+      <div class="subsection-header">
+        <span class="subsection-num">3.3</span>
+        <h3 class="subsection-title">/check /kg /fix 的密级过滤</h3>
+      </div>
+
+      <p>这三个命令<strong>仅 admin 可调用</strong>，对全量数据操作（不做密级过滤）：</p>
+
+      <ul class="list">
+        <li class="list-item">它们维护 wiki/graph 质量，需要看到所有内容</li>
+        <li class="list-item">admin clearance=1 全可见</li>
+        <li class="list-item">普通用户 <code>/help</code> 不显示这三个命令</li>
+      </ul>
+
+      <div class="callout callout-success">
+        <div class="callout-icon">&#9989;</div>
+        <div class="callout-body">
+          <div class="callout-title">L3 保护链完整</div>
+          <div class="callout-text">
+            普通用户访问不到 wiki 目录、访问不到 graph，只能在 chat 里被 LLM 引用——chat 走 <code>visible_chunks</code> 过滤——L3 保护链完整。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.4 文件名匹配 -->
+    <div class="subsection" id="s3-4">
+      <div class="subsection-header">
+        <span class="subsection-num">3.4</span>
+        <h3 class="subsection-title">文件名匹配规则</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>匹配结果</th><th>行为</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/classify &lt;文件名&gt;</code> 支持模糊匹配</td>
+              <td>按子串匹配文件路径</td>
+            </tr>
+            <tr>
+              <td>多个匹配</td>
+              <td>列出候选让用户重发</td>
+            </tr>
+            <tr>
+              <td>0 个匹配</td>
+              <td>报错</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3.5 /su 安全设计 -->
+    <div class="subsection" id="s3-5">
+      <div class="subsection-header">
+        <span class="subsection-num">3.5</span>
+        <h3 class="subsection-title">/su 安全设计</h3>
+      </div>
+
+      <div class="card card-accent">
+        <div class="card-label">安全策略</div>
+        <ul class="list" style="margin-bottom:0;">
+          <li class="list-item"><strong>失败静默</strong>：返回 <code>/su</code> 帮助信息，不暴露"密码错误"</li>
+          <li class="list-item"><strong>成功</strong>：写入 <code>is_admin=1</code>，永久（除非被 demote）</li>
+          <li class="list-item"><strong>密码存储</strong>：SQLite config 表（<code>key='su_password'</code>），明文</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 4 ==================== -->
+  <section class="section" id="s4">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2 class="section-title">迁移与初始化</h2>
+    </div>
+
+    <!-- 4.1 启动时自动迁移 -->
+    <div class="subsection" id="s4-1">
+      <div class="subsection-header">
+        <span class="subsection-num">4.1</span>
+        <h3 class="subsection-title">启动时自动迁移（幂等）</h3>
+      </div>
+
+      <p><code>web_ui.py</code> 启动时检测 ACL 系统是否已初始化，未初始化则执行：</p>
+
+      <div class="flow">
+        <div class="flow-title">迁移流程</div>
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">创建 <code>my_wiki/acl/acl.db</code></div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">插入 5 个默认角色 + su_password config</div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">扫描 <code>my_wiki/raw/sources/*.md</code>：<br>&bull; 有 frontmatter 且含 level/creator → 跳过<br>&bull; 缺字段 → 迁移为 <code>creator=''</code>, <code>level=3</code></div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">SQLite files 表插入对应行</div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+            <div class="flow-content">同步 DuckDB chunks 表 level=3（按 page_id UPDATE）</div>
+          </div>
+          <div class="flow-arrow">&darr;</div>
+          <div class="flow-step">
+            <div class="flow-marker"><div class="flow-dot"></div></div>
+            <div class="flow-content">日志：<span style="color:var(--success);">"ACL 迁移完成：N 个文件标记为待接管 / level=3"</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4.2 现有文档迁移 -->
+    <div class="subsection" id="s4-2">
+      <div class="subsection-header">
+        <span class="subsection-num">4.2</span>
+        <h3 class="subsection-title">现有文档迁移</h3>
+      </div>
+
+      <p>2 个 GEO 文档：<code>creator=''</code>（空，待 bootstrap admin 接管）、<code>level=3</code>。</p>
+
+      <p>首个 <code>/su xiaolv</code> 成功的真实用户成为 <strong>bootstrap admin</strong>，<strong>此时回填所有迁移文件的 creator 为该用户 wxid</strong>。</p>
+
+      <div class="callout callout-warning">
+        <div class="callout-icon">&#9888;</div>
+        <div class="callout-body">
+          <div class="callout-title">注意</div>
+          <div class="callout-text">
+            在首个 admin 出现前，迁移文件 creator-bypass 不生效（空 creator 永不匹配），靠 level=3 兜底。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4.3 角色/层级扩展 -->
+    <div class="subsection" id="s4-3">
+      <div class="subsection-header">
+        <span class="subsection-num">4.3</span>
+        <h3 class="subsection-title">角色/层级扩展</h3>
+      </div>
+
+      <p><code>/sudo add_role &lt;name&gt; &lt;clearance&gt;</code> 可任意扩展：</p>
+
+      <ul class="list">
+        <li class="list-item">clearance 数字无上限（30、50 都行）</li>
+        <li class="list-item">5 级只是初始默认</li>
+        <li class="list-item">clearance 可重复（多角色同级）</li>
+      </ul>
+    </div>
+
+    <!-- 4.4 数据一致性校验 -->
+    <div class="subsection" id="s4-4">
+      <div class="subsection-header">
+        <span class="subsection-num">4.4</span>
+        <h3 class="subsection-title">数据一致性校验（启动时）</h3>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>校验项</th><th>不一致时行为</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>frontmatter 的 level/creator 与 SQLite files 表</td>
+              <td>以 SQLite 为准重写 frontmatter</td>
+            </tr>
+            <tr>
+              <td>DuckDB chunks 表 level 与 SQLite files 表</td>
+              <td>以 SQLite 为准 UPDATE DuckDB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4.5 回滚 -->
+    <div class="subsection" id="s4-5">
+      <div class="subsection-header">
+        <span class="subsection-num">4.5</span>
+        <h3 class="subsection-title">回滚</h3>
+      </div>
+
+      <div class="callout callout-warning">
+        <div class="callout-icon">&#9888;</div>
+        <div class="callout-body">
+          <div class="callout-title">回滚步骤</div>
+          <div class="callout-text">
+            删掉 <code>acl.db</code> 即可回滚到无 ACL 版本。frontmatter 留着不影响旧代码。DuckDB 多一列 level 旧代码读不到也兼容。<strong>回滚前先备份 <code>my_wiki/</code></strong>。
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 5 ==================== -->
+  <section class="section" id="s5">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2 class="section-title">用户生命周期</h2>
+    </div>
+
+    <div class="flow">
+      <div class="flow-title">用户生命周期流程</div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content"><strong>新 wxid 出现</strong> → users 表插入：role='员工', clearance=5, is_admin=0</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content"><strong>正常使用</strong>：上传 / 查询 / chat</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">（可选）admin <code>/sudo set_role</code> 提权</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">（可选）用户 <code>/su xiaolv</code> 自助变 admin</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div></div>
+          <div class="flow-content">（可选）admin <code>/sudo demote</code> 降权（含 self-demote）</div>
+        </div>
+      </div>
+    </div>
+
+    <p>新 wxid 自动最低级（clearance=5），无需审批。admin 用 <code>/sudo set_role</code> 主动赋权。</p>
+  </section>
+
+  <!-- ==================== Section 6 ==================== -->
+  <section class="section" id="s6">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2 class="section-title">上传链路</h2>
+    </div>
+
+    <div class="flow">
+      <div class="flow-title">上传链路流程</div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content"><strong>微信收到文件</strong></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">下载到 <code>my_wiki/raw/sources/</code></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">查 users 表得 <code>default_classify_level</code></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">生成 frontmatter: <code>creator=&lt;wxid&gt;</code>, <code>level=&lt;default_classify_level&gt;</code></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">调 <code>llm_wiki_server</code> 生成 wiki</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">embed 时读 <code>frontmatter.level</code> 写进 DuckDB</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">SQLite files 表插一行</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div></div>
+          <div class="flow-content">回复：<span style="color:var(--success);">&#10003; &lt;文件名&gt; 已录入（密级 &lt;level&gt;）</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 7 ==================== -->
+  <section class="section" id="s7">
+    <div class="section-header">
+      <span class="section-num">07</span>
+      <h2 class="section-title">Chat 链路</h2>
+    </div>
+
+    <div class="flow">
+      <div class="flow-title">Chat 链路流程</div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content"><strong>微信问问题</strong></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">解析 wxid → 查 users 表得 <code>clearance</code></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content"><code>hybrid_search</code> 时 DuckDB <code>WHERE level >= clearance</code></div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div><div class="flow-line"></div></div>
+          <div class="flow-content">候选 chunk 全部满足"该用户能看见"</div>
+        </div>
+        <div class="flow-arrow">&darr;</div>
+        <div class="flow-step">
+          <div class="flow-marker"><div class="flow-dot"></div></div>
+          <div class="flow-content">LLM 生成回复（<strong>LLM 不感知密级，只看到过滤后的集合</strong>）</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 8 ==================== -->
+  <section class="section" id="s8">
+    <div class="section-header">
+      <span class="section-num">08</span>
+      <h2 class="section-title">实现改动文件清单</h2>
+    </div>
+
+    <!-- 8.1 新增文件 -->
+    <div class="subsection" id="s8-1">
+      <div class="subsection-header">
+        <span class="subsection-num">8.1</span>
+        <h3 class="subsection-title">新增文件</h3>
+      </div>
+
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/__init__.py</div>
+          <div class="file-desc">模块入口</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/db.py</div>
+          <div class="file-desc">SQLite 连接管理、schema 初始化、迁移</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/models.py</div>
+          <div class="file-desc">User / File / Role dataclass</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/rules.py</div>
+          <div class="file-desc">can_read / can_classify / visible_chunks 核心规则</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/frontmatter.py</div>
+          <div class="file-desc">frontmatter 读写、与 SQLite 同步</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/commands.py</div>
+          <div class="file-desc">/classify /whoami /su /sudo 命令实现</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/acl/bootstrap.py</div>
+          <div class="file-desc">启动时迁移逻辑</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">tests/test_acl_rules.py</div>
+          <div class="file-desc">核心规则单测</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-new">NEW</span>
+        <div class="file-body">
+          <div class="file-path">tests/test_acl_commands.py</div>
+          <div class="file-desc">命令行为单测</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 8.2 修改文件 -->
+    <div class="subsection" id="s8-2">
+      <div class="subsection-header">
+        <span class="subsection-num">8.2</span>
+        <h3 class="subsection-title">修改文件</h3>
+      </div>
+
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/web_ui.py</div>
+          <div class="file-desc">启动时调 <code>acl.bootstrap.run()</code>；<code>/api/cli/dispatch</code> 注入 user_id；<code>/api/chat</code> 注入 clearance 到 hybrid_search</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/cli_service.py</div>
+          <div class="file-desc">KNOWN_COMMANDS 加新命令；dispatch 按 admin 状态过滤可见命令；普通用户调 /check /kg /fix /sudo 拒绝</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/cli_tasks.py</div>
+          <div class="file-desc">cmd_ls() 改成按可见性过滤；新增 cmd_classify / cmd_whoami / cmd_su 等</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/cli_queue.py</div>
+          <div class="file-desc">DEFAULT_TIMEOUTS 加新命令超时</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/embedding.py</div>
+          <div class="file-desc">DuckDB schema 加 level 列；embed_page 写入 level；search_by_embedding 加 user_clearance 参数 + WHERE 过滤</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/hybrid_search.py</div>
+          <div class="file-desc">hybrid_search() 加 user_clearance 参数，传递到 embedding 层</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/operations.py</div>
+          <div class="file-desc">新加 delete_file()（admin 用）</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">wiki_preprocessor/chat_logger.py</div>
+          <div class="file-desc">上传链路写 frontmatter</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">connect/src/main.ts</div>
+          <div class="file-desc">main.ts:202 白名单改：动态加入（自动最低级），新 wxid 写入 SQLite</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">connect/src/cli/types.ts</div>
+          <div class="file-desc">KNOWN_COMMANDS 加新命令</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">connect/src/cli/router.ts</div>
+          <div class="file-desc">路由支持 /sudo /default 子命令</div>
+        </div>
+      </div>
+      <div class="file-card">
+        <span class="file-icon file-icon-mod">MOD</span>
+        <div class="file-body">
+          <div class="file-path">config.yaml</div>
+          <div class="file-desc">加 <code>acl.default_clearance: 5</code></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 8.3 实现顺序 -->
+    <div class="subsection" id="s8-3">
+      <div class="subsection-header">
+        <span class="subsection-num">8.3</span>
+        <h3 class="subsection-title">实现顺序</h3>
+      </div>
+
+      <div class="phase-timeline">
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">1</div>
+            <div class="phase-connector"></div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 1: ACL 模块骨架</div>
+            <div class="phase-desc"><code>db.py</code> + <code>models.py</code> + <code>rules.py</code> + 单测</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">2</div>
+            <div class="phase-connector"></div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 2: 启动迁移</div>
+            <div class="phase-desc"><code>bootstrap.py</code> + <code>frontmatter.py</code> + 现有 2 文档迁移</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">3</div>
+            <div class="phase-connector"></div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 3: 命令实现</div>
+            <div class="phase-desc"><code>commands.py</code> + <code>cli_service.py</code> 路由 + <code>cli_tasks.py</code> 改 /ls</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">4</div>
+            <div class="phase-connector"></div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 4: Chat 链路集成</div>
+            <div class="phase-desc">hybrid_search 加 clearance 参数 + embedding WHERE 过滤</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">5</div>
+            <div class="phase-connector"></div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 5: Connect 桥改造</div>
+            <div class="phase-desc">main.ts 动态白名单 + 上传链路写 frontmatter</div>
+          </div>
+        </div>
+        <div class="phase">
+          <div class="phase-marker">
+            <div class="phase-num">6</div>
+          </div>
+          <div class="phase-body">
+            <div class="phase-title">Phase 6: 端到端测试</div>
+            <div class="phase-desc">双微信号场景验证</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== Section 9 ==================== -->
+  <section class="section" id="s9">
+    <div class="section-header">
+      <span class="section-num">09</span>
+      <h2 class="section-title">风险点</h2>
+    </div>
+
+    <div class="risk-item">
+      <div class="risk-num">1</div>
+      <div class="risk-body">
+        <div class="risk-title">Embedding WHERE 性能</div>
+        <div class="risk-mitigation">DuckDB 加 WHERE 过滤后查询性能可能下降。<strong>Mitigation：level 列加索引。</strong></div>
+      </div>
+    </div>
+
+    <div class="risk-item">
+      <div class="risk-num">2</div>
+      <div class="risk-body">
+        <div class="risk-title">/check /kg /fix 全量操作</div>
+        <div class="risk-mitigation">admin 跑时会读所有密级文件。如果 admin 把敏感内容输出到 chat 是预期行为（admin clearance=1 全可见）。</div>
+      </div>
+    </div>
+
+    <div class="risk-item">
+      <div class="risk-num">3</div>
+      <div class="risk-body">
+        <div class="risk-title">Bootstrap 时序</div>
+        <div class="risk-mitigation">迁移文件 <code>creator=''</code> 在首个 admin 出现前 creator-bypass 不生效，靠 level=3 兜底（已确认可接受）。</div>
+      </div>
+    </div>
+
+    <div class="risk-item">
+      <div class="risk-num">4</div>
+      <div class="risk-body">
+        <div class="risk-title">wxid 隐私</div>
+        <div class="risk-mitigation"><code>/sudo users</code> 会暴露所有用户 wxid，仅 admin 可见（可接受）。</div>
+      </div>
+    </div>
+
+    <div class="risk-item">
+      <div class="risk-num">5</div>
+      <div class="risk-body">
+        <div class="risk-title">回滚前需备份</div>
+        <div class="risk-mitigation">删 <code>acl.db</code> 即可回滚，但操作前需备份 <code>my_wiki/</code>。</div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Back to top -->
+<button class="back-top" id="backTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Back to top">&#8593;</button>
+
+<script>
+// Active nav link on scroll
+const sections = document.querySelectorAll('.section, .subsection');
+const navLinks = document.querySelectorAll('.nav-link');
+
+function updateActiveNav() {
+  let current = '';
+  sections.forEach(s => {
+    const top = s.getBoundingClientRect().top;
+    if (top < 120) current = s.id;
+  });
+  navLinks.forEach(l => {
+    l.classList.toggle('active', l.getAttribute('href') === '#' + current);
+  });
+}
+
+// Back to top visibility
+function updateBackTop() {
+  const btn = document.getElementById('backTop');
+  btn.classList.toggle('visible', window.scrollY > 400);
+}
+
+window.addEventListener('scroll', () => {
+  updateActiveNav();
+  updateBackTop();
+}, { passive: true });
+
+// Close mobile nav on link click
+navLinks.forEach(l => {
+  l.addEventListener('click', () => {
+    document.querySelector('.nav-sidebar').classList.remove('open');
+  });
+});
+
+// Initial state
+updateActiveNav();
+updateBackTop();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,17 @@
+# entity
+
+* [Business Manager](business-manager.md)
+* [Career Ad Simulator](career-ad-simulator.md)
+* [Conversions API (CAPI)](conversions-api.md)
+* [EC Counter](ec-counter.md)
+* [Facebook 企业广告账户](facebook-enterprise-ad-account.md)
+* [Facebook 公共主页](facebook-page.md)
+* [Facebook 广告管理工具](facebook-ads-manager.md)
+* [Google Ads](google-ads.md)
+* [Google Trends](google-trends.md)
+* [Google 广告信息公开中心](google-ads-transparency-center.md)
+* [Meta Business Suite](meta-business-suite.md)
+* [Semrush](semrush.md)
+* [Shopify](shopify.md)
+* [SimilarWeb](similarweb.md)
+* [WordPress](wordpress.md)

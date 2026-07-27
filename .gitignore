@@ -1,0 +1,53 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Runtime / Cache
+.run/
+.pytest_cache/
+.claude/
+.llm-wiki/
+.wiki-cache/
+.playwright-mcp/
+
+# Logs
+*.log
+console-*.log
+
+# Database
+lancedb/
+
+# Temp/Debug
+__manifest/
+tmp/
+my_wiki.bak/
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Sensitive config (use config.example.yaml instead)
+config.yaml
+settings.local.json
+
+# Documents / data files (large binaries)
+my_wiki/okf/*.docx
+my_wiki/okf/*.pdf
+
+# Misc
+scheduled_tasks.lock

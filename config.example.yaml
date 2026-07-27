@@ -1,0 +1,37 @@
+﻿asr:
+  use_gpu: true
+embedding:
+  api_key: ${YOUR_API_KEY}
+  enabled: true
+  endpoint: https://open.bigmodel.cn/api/paas/v4/embeddings
+  max_chunk_chars: 1000
+  model: embedding-3
+  overlap_chunk_chars: 200
+llm:
+  api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key: ${YOUR_API_KEY}
+  compile_model: qwen3.5-plus
+  fallback_api_base: https://open.bigmodel.cn/api/paas/v4
+  fallback_api_key: ${YOUR_API_KEY}
+  fallback_model: glm-4.6
+  max_context_size: 204800
+llm_wiki:
+  api_base: http://localhost:19828
+  project_id: ''
+search:
+  api_key: ${YOUR_API_KEY}
+  provider: searchcans
+  searchcans_endpoint: https://searchcans.youxikuang.cn/api/search
+  searchcans_engine: bing
+  searchcans_timeout_ms: 10000
+  searxng_categories:
+  - general
+  searxng_url: ''
+  serpapi_engine: google
+source_watch:
+  enabled: true
+vlm:
+  api_base: https://open.bigmodel.cn/api/paas/v4
+  api_key: ${YOUR_API_KEY}
+  model: glm-4.6v
+  prompt: 璇疯缁嗘弿杩拌繖寮犲浘鐗囩殑鍐呭锛屾彁鍙栨墍鏈夊彲瑙佺殑鏂囧瓧銆佽〃鏍笺€佸浘琛ㄣ€佹祦绋嬪浘绛夌粨鏋勫寲淇℃伅锛岀敤Markdown鏍煎紡杈撳嚭锛屼究浜庝紒涓氱煡璇嗗簱妫€绱€?

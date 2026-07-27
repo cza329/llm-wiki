@@ -1,0 +1,17 @@
+# finding
+
+* [Facebook 全球销售五步法实证](facebook-global-sales-5-step-sop.md)
+* [Facebook 公共主页初始化安全三件套](facebook-page-initialization-security-trio.md)
+* [Google Ads Invalid Click Prevention](google-ads-invalid-click-prevention.md)
+* [个人主页流量无效性确认](finding-personal-profile-zero-traffic.md)
+* [外贸数字化两极分化案例：8 人团队千万美金营收](foreign-trade-digital-polarization-case.md)
+* [广告效果根因：主页健康度优于素材优化](ad-performance-root-cause-page-health.md)
+* [广告文案折叠规则](ad-copy-truncation-rule.md)
+* [广告疲劳的自动化监控 SOP](ad-fatigue-automation-sop.md)
+* [恶意点击紧急响应机制](malicious-click-emergency-response.md)
+* [新旧外贸获客范式对比](old-vs-new-foreign-trade-paradigm.md)
+* [最小搜索量阈值](keyword-search-volume-threshold.md)
+* [硬广占比过高导致自然流衰退](hard-ad-ratio-causes-organic-decline.md)
+* [跨境贸易网络延迟法则](global-trade-latency-rule.md)
+* [长尾意图锁定法则](long-tail-intent-locking-rule.md)
+* [预算 - 点击成本倍数法则](cpc-budget-ratio-rule.md)
